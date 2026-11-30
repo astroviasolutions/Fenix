@@ -8,7 +8,7 @@ export const parse = (s) => new Date(s + 'T12:00:00');
 export const addDias = (s, n) => { const d = parse(s); d.setDate(d.getDate() + n); return iso(d); };
 export const diasEntre = (a, b) => Math.round((parse(b) - parse(a)) / 864e5);
 export const dataBR = (s) => (s ? s.slice(0, 10).split('-').reverse().join('/') : '');
-export const uid = () => Math.random().toString(36).slice(2, 9) + Date.now().toString(36).slice(-3);
+export const uid = () => (globalThis.crypto?.randomUUID ? crypto.randomUUID() : Math.random().toString(36).slice(2, 9) + Date.now().toString(36).slice(-3));
 export const pct = (n) => `${(n * 100).toFixed((n * 100) % 1 === 0 ? 0 : 1).replace('.', ',')}%`;
 export const MESES = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'];
 export const rotuloMes = (s) => `${MESES[parse(s).getMonth()]} ${parse(s).getFullYear()}`;

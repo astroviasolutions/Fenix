@@ -22,16 +22,16 @@ export default function Bipar({ motoristaId }) {
     return { total: minhas.reduce((t, p) => t + p.pacotes.length, 0), bipados: minhas.reduce((t, p) => t + Object.keys(p.bipados || {}).length, 0) };
   }, [S.paradas, motoristaId]);
 
-  function registrar(codigo) {
+  async function registrar(codigo) {
     const cod = String(codigo).trim();
     if (!cod) return;
     const agora = Date.now();
     if (ultimo.current.cod === cod && agora - ultimo.current.t < 2500) return; // a câmera lê o mesmo código várias vezes
     ultimo.current = { cod, t: agora };
-    const r = act.bipar(cod, motoristaId);
+    const r = await act.bipar(cod, motoristaId);
     const status = r.ok ? (r.repetido ? 'repetido' : 'ok') : 'erro';
-    setLog((l) => [{ cod, status, txt: r.ok ? (r.repetido ? 'Já bipado' : r.parada.endereco) : MSG[r.motivo] }, ...l].slice(0, 12));
-    setAviso(r.ok ? '' : MSG[r.motivo]);
+    setLog((l) => [{ cod, status, txt: r.ok ? (r.repetido ? 'Já bipado' : r.parada?.endereco || '') : MSG[r.motivo] || 'Não foi possível conferir. Tente de novo.' }, ...l].slice(0, 12));
+    setAviso(r.ok ? '' : MSG[r.motivo] || 'Falha de conexão. Tente de novo.');
     try { navigator.vibrate?.(r.ok ? 40 : [80, 60, 80]); } catch { /* sem vibração */ }
   }
 

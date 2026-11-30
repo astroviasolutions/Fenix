@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { addDias, brl, dataBR, hoje, num, pacotesPeriodo, quinzena, quinzenaAnterior, quinzenaSeguinte, valorMotorista } from '../lib.js';
 import { act, useStore } from '../store.js';
+import { temServidor } from '../auth.js';
 import { Chips, Icon, Vazio } from '../ui.jsx';
 import { matrizDoTexto, numeroOuNulo } from '../controle.js';
 import { Ferramentas, ImportarPlanilha } from './ControleExcel.jsx';
@@ -50,7 +51,7 @@ export default function Contagem() {
         <Vazio titulo="Comece pela planilha dele" texto="Traga a planilha de controle do mês (ex.: NOV_2026.xlsx). O sistema cadastra motoristas e parceiros, lança os números e confere se bate. Também aceita a TOTAL_2026 e a FENIX_2026.">
           <div className="row" style={{ justifyContent: 'center', flexWrap: 'wrap' }}>
             <button className="btn ac" onClick={() => setImpVazio(true)}><Icon n="upload" size={18} /> Importar planilha do cliente</button>
-            <button className="btn" onClick={() => act.carregarDemo()}>Ver com dados fictícios</button>
+            {!temServidor && <button className="btn" onClick={() => act.carregarDemo()}>Ver com dados fictícios</button>}
           </div>
         </Vazio>
       </div>

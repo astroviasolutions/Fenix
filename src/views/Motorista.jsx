@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { acertoQuinzena, brl, dataBR, hoje, num, OCORRENCIAS, quinzena, quinzenaAnterior, STATUS } from '../lib.js';
 import { act, useStore } from '../store.js';
+import { temServidor } from '../auth.js';
 import { Chips, Icon, Modal, Vazio } from '../ui.jsx';
 import { acharCasadas } from '../casadas.js';
 import Bipar from './Bipar.jsx';
@@ -49,7 +50,7 @@ export default function Motorista({ modo = 'dono', motoristaId }) {
   if (!m) return <div className="card"><Vazio titulo="Motorista não encontrado" texto="Peça ao administrador para conferir o seu cadastro." /></div>;
 
   const q = quinzena(h);
-  const extratos = [q, quinzenaAnterior(q)].map((x) => acertoQuinzena(S, m, x));
+  const extratos = (modo === 'motorista' && temServidor) ? [] : [q, quinzenaAnterior(q)].map((x) => acertoQuinzena(S, m, x));
 
   return (
     <div className="stack">
@@ -58,7 +59,7 @@ export default function Motorista({ modo = 'dono', motoristaId }) {
       )}
       <div className="phone">
         <div className="row between"><div><p className="k-l">Olá,</p><b style={{ font: 'italic 800 22px var(--f1)', textTransform: 'uppercase' }}>{m.nome}</b></div></div>
-        <div style={{ margin: '14px 0' }}><Chips valor={aba} onChange={setAba} opcoes={[['bipar', 'Bipar'], ['rota', 'Minha rota'], ['extrato', 'Meu extrato']]} /></div>
+        <div style={{ margin: '14px 0' }}><Chips valor={aba} onChange={setAba} opcoes={[['bipar', 'Bipar'], ['rota', 'Minha rota'], ...(modo === 'motorista' && temServidor ? [] : [['extrato', 'Meu extrato']])]} /></div>
 
         {aba === 'bipar' ? <Bipar motoristaId={id} /> : aba === 'rota' ? (<>
           <p><b>{num(dados.entPac)}</b> de {num(dados.totalPac)} pacotes entregues</p>

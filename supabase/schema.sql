@@ -136,7 +136,8 @@ create table if not exists public.ajustes (
   meta integer not null default 0,
   categorias text[] not null default '{}',
   imposto_pct numeric not null default 0 check (imposto_pct >= 0 and imposto_pct <= 1),  -- sobre as entradas (0.16 = 16%)
-  fixas jsonb not null default '[]'                                                     -- [{id, nome, valor(centavos)}] cobradas na 1ª quinzena
+  fixas jsonb not null default '[]',                                                    -- [{id, nome, valor(centavos)}] cobradas na 1ª quinzena
+  contar_por text not null default 'entregue' check (contar_por in ('entregue','carga'))
 );
 insert into public.ajustes (id) values (1) on conflict do nothing;
 
@@ -159,15 +160,15 @@ declare t text;
 begin
   foreach t in array array['empresas','motoristas','romaneios','paradas','lancamentos','acertos','veiculos','ajustes','contagens','conferencias'] loop
     execute format('drop policy if exists dono_total on public.%I', t);
-    execute format('create policy dono_total on public.%I for all to authenticated using (public.eh_dono()) with check (public.eh_dono())', t);
+    execute format('create policy dono_total on public.%I for all to authenticated using ((select public.eh_dono())) with check ((select public.eh_dono()))', t);
   end loop;
 end $$;
 
 -- Perfis: cada um lê só o próprio; o dono lê e altera todos. Ninguém se promove sozinho.
 drop policy if exists perfil_proprio on public.perfis;
-create policy perfil_proprio on public.perfis for select to authenticated using (id = auth.uid() or public.eh_dono());
+create policy perfil_proprio on public.perfis for select to authenticated using (id = (select auth.uid()) or (select public.eh_dono()));
 drop policy if exists perfil_dono_altera on public.perfis;
-create policy perfil_dono_altera on public.perfis for update to authenticated using (public.eh_dono()) with check (public.eh_dono());
+create policy perfil_dono_altera on public.perfis for update to authenticated using ((select public.eh_dono())) with check ((select public.eh_dono()));
 
 -- Motorista NÃO lê as tabelas diretamente. Só as funções abaixo, que devolvem apenas as paradas dele.
 
@@ -227,7 +228,9 @@ begin
    where id = par.id;
   return jsonb_build_object('ok',true,'endereco',par.endereco);
 end $$;
-create or replace function public.jsonb_object_keys_count(j jsonb) returns integer language sql immutable as $$ select count(*)::int from jsonb_object_keys(j) $$;
+create or replace function public.jsonb_object_keys_count(j jsonb) returns integer language sql immutable set search_path = public as $$ select count(*)::int from jsonb_object_keys(j) $$;
+revoke all on function public.jsonb_object_keys_count(jsonb) from public, anon, authenticated;
+revoke all on function public.novo_usuario() from public, anon, authenticated;
 
 -- Funções só para quem está logado (nunca para anônimos).
 revoke all on function public.motorista_meus_dados() from public, anon;
@@ -240,6 +243,12 @@ grant execute on function public.motorista_desfazer(uuid) to authenticated;
 grant execute on function public.motorista_bipar(text) to authenticated;
 revoke all on function public.eh_dono() from public, anon;
 grant execute on function public.eh_dono() to authenticated;
+
+-- Permissões de tabela: o Supabase novo não dá nada ao 'authenticated'. O RLS acima é quem filtra.
+revoke all on all tables in schema public from anon;
+grant select, insert, update, delete on public.empresas, public.motoristas, public.romaneios, public.paradas,
+  public.lancamentos, public.acertos, public.veiculos, public.contagens, public.conferencias, public.ajustes to authenticated;
+grant select, update on public.perfis to authenticated;
 
 -- Tempo real só onde faz sentido.
 alter publication supabase_realtime add table public.paradas;

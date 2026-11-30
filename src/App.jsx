@@ -1,7 +1,7 @@
 import { lazy, Suspense, useEffect, useState } from 'react';
 import { sair, sessaoAtual, temServidor } from './auth.js';
 import Login from './Login.jsx';
-import { useStore } from './store.js';
+import { encerrarNuvem, iniciarNuvem, useStore, useSync } from './store.js';
 import { logoRedonda, useTema } from './theme.js';
 import { Icon } from './ui.jsx';
 
@@ -34,7 +34,10 @@ const K_ABA = 'fenix_aba';
 export default function App() {
   const [tema, alternar] = useTema();
   const S = useStore();
+  const sync = useSync();
   const [sessao, setSessao] = useState(undefined);
+  const [pronto, setPronto] = useState(!temServidor);
+  const [erroNuvem, setErroNuvem] = useState('');
   const [aba, setAba] = useState(() => { try { return localStorage.getItem(K_ABA) || 'painel'; } catch { return 'painel'; } });
 
   useEffect(() => {
@@ -43,6 +46,13 @@ export default function App() {
       try { setSessao(JSON.parse(sessionStorage.getItem(K_SESSAO)) || null); } catch { setSessao(null); }
     })();
   }, []);
+  /* na nuvem: carrega os dados (ou só os do motorista) assim que há sessão */
+  useEffect(() => {
+    if (!temServidor || !sessao) return undefined;
+    let vivo = true; setPronto(false); setErroNuvem('');
+    iniciarNuvem(sessao.papel).then(() => vivo && setPronto(true)).catch((e) => vivo && setErroNuvem(e.message || 'Não foi possível carregar os dados.'));
+    return () => { vivo = false; };
+  }, [sessao]);
   useEffect(() => { try { localStorage.setItem(K_ABA, aba); } catch { /* sem storage */ } }, [aba]);
 
   /* brilho que segue o mouse nos cartões */
@@ -57,17 +67,20 @@ export default function App() {
   }, []);
 
   const entrou = (s) => { if (!temServidor) sessionStorage.setItem(K_SESSAO, JSON.stringify(s)); setSessao(s); };
-  const saiu = async () => { await sair(); sessionStorage.removeItem(K_SESSAO); setSessao(null); };
+  const saiu = async () => { encerrarNuvem(); await sair(); sessionStorage.removeItem(K_SESSAO); setSessao(null); };
 
   if (sessao === undefined) return null;
   if (!sessao) return <Login tema={tema} onEntrar={entrou} />;
+  if (erroNuvem) return <div className="empty" role="alert">{erroNuvem}<br /><button className="btn" onClick={saiu}>Sair</button></div>;
+  if (!pronto) return <div className="empty">Carregando os dados…</div>;
 
   const Toggle = (
     <button className="btn icon" onClick={alternar} aria-label={tema === 'escuro' ? 'Usar tema claro' : 'Usar tema escuro'} title="Tema">
       <Icon n={tema === 'escuro' ? 'sun' : 'moon'} size={20} />
     </button>
   );
-  const Status = <span className="pill"><b />{temServidor ? 'Salvo na nuvem' : 'Demonstração · salvo neste navegador'}</span>;
+  const Status = <span className="pill" role="status"><b />{!temServidor ? 'Demonstração · salvo neste navegador' : sync.erro ? 'Erro ao salvar' : sync.pendentes ? 'Salvando…' : 'Salvo na nuvem'}</span>;
+  const Aviso = sync.erro ? <div className="demo-strip" role="alert" style={{ background: 'var(--bad, #b3261e)' }}>{sync.erro}</div> : null;
   const Carregando = <div className="empty">Carregando…</div>;
 
   /* motorista: só a tela do celular */
@@ -78,6 +91,7 @@ export default function App() {
           <img src={logoRedonda(tema)} alt="Fenix Logística" width="52" height="52" style={{ borderRadius: '50%' }} />
           <div className="row">{Toggle}<button className="btn icon" onClick={saiu} aria-label="Sair"><Icon n="logout" size={20} /></button></div>
         </div>
+ {Aviso}
         <Suspense fallback={Carregando}><Motorista modo="motorista" motoristaId={sessao.motoristaId} /></Suspense>
       </main>
     );
@@ -97,6 +111,7 @@ export default function App() {
         <button onClick={saiu} title="Sair" aria-label="Sair"><Icon n="logout" /></button>
       </nav>
       <main className="main">
+        {Aviso}
         {S.demo && <div className="demo-strip">DADOS FICTÍCIOS DE DEMONSTRAÇÃO · NADA AQUI É OPERAÇÃO REAL</div>}
         <header className="head">
           <div><h1>{titulo}</h1><p>{sub}</p></div>

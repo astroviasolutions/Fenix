@@ -1,12 +1,16 @@
 import { useSyncExternalStore } from 'react';
 import { uid } from './lib.js';
+import { sb, temServidor } from './auth.js';
 
 /*
-  Camada de dados. Hoje: localStorage (modo demonstração).
-  Quando o Supabase estiver criado, é aqui que o driver de nuvem entra:
-  as telas só usam useStore() e act.*, então nada mais precisa mudar.
+  Camada de dados. Dois drivers com a mesma API (useStore() e act.*):
+   · demonstração: localStorage (só sem as variáveis VITE_SUPABASE_*, nunca em produção);
+   · nuvem: Supabase. O estado fica em memória (nada de dado pessoal no navegador) e cada
+     alteração é comparada com o estado anterior e gravada no banco, em fila.
+     O dono lê/grava as tabelas (RLS); o motorista só usa as funções motorista_*.
 */
 const KEY = 'fenix_v1';
+const nuvem = temServidor;
 
 export const vazio = () => ({
   v: 1, demo: false,
@@ -17,6 +21,7 @@ export const vazio = () => ({
 });
 
 function carregar() {
+  if (nuvem) return vazio();
   try {
     const raw = localStorage.getItem(KEY);
     if (raw) { const s = JSON.parse(raw); return { ...vazio(), ...s, ajustes: { ...vazio().ajustes, ...s.ajustes } }; }
@@ -29,15 +34,20 @@ const subs = new Set();
 
 export const getState = () => state;
 export function setState(fn) {
+  const antes = state;
   state = fn(state);
-  try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) { console.warn('Não foi possível salvar no navegador', e); }
+  if (nuvem) sincronizar(antes, state);
+  else { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) { console.warn('Não foi possível salvar no navegador', e); } }
   subs.forEach((f) => f());
 }
+/* muda o estado sem gravar (dados que vieram do servidor) */
+function setRemoto(fn) { state = fn(state); subs.forEach((f) => f()); }
 export const useStore = () => useSyncExternalStore((f) => { subs.add(f); return () => subs.delete(f); }, () => state);
 
 export const act = {
-  limpar: () => setState(() => vazio()),
-  async carregarDemo() { const { gerarDemo } = await import('./seed.js'); setState(() => gerarDemo()); },
+  /* na nuvem, "limpar" e "demo" apagariam o banco de verdade: ficam desligados */
+  limpar: () => { if (nuvem) throw new Error('Desligado na nuvem: apagaria os dados reais.'); setState(() => vazio()); },
+  async carregarDemo() { if (nuvem) throw new Error('Desligado na nuvem.'); const { gerarDemo } = await import('./seed.js'); setState(() => gerarDemo()); },
   add: (col, item) => { const id = uid(); setState((s) => ({ ...s, [col]: [...s[col], { id, ...item }] })); return id; },
   upd: (col, id, patch) => setState((s) => ({ ...s, [col]: s[col].map((x) => (x.id === id ? { ...x, ...patch } : x)) })),
   del: (col, id) => setState((s) => ({ ...s, [col]: s[col].filter((x) => x.id !== id) })),
@@ -58,7 +68,11 @@ export const act = {
   }),
   ajustes: (patch) => setState((s) => ({ ...s, ajustes: { ...s.ajustes, ...patch } })),
 
-  baixar: (id, status, gps) => act.upd('paradas', id, { status, baixaEm: new Date().toISOString(), gps: gps || null }),
+  baixar: (id, status, gps) => {
+    if (papel === 'motorista') return motoristaRpc('motorista_baixar', { p_parada: id, p_status: status, p_lat: gps?.lat ?? null, p_lng: gps?.lng ?? null },
+      (p) => ({ ...p, status, baixaEm: new Date().toISOString(), gps: gps || null }), id);
+    return act.upd('paradas', id, { status, baixaEm: new Date().toISOString(), gps: gps || null });
+  },
   /* baixa em lote: [{ id, status }] (ou ids + um status) */
   baixarLote: (itens) => setState((s) => {
     const m = new Map(itens.map((i) => [i.id, i.status])); const agora = new Date().toISOString();
@@ -69,7 +83,10 @@ export const act = {
     if (statusPendentes) act.baixarLote(getState().paradas.filter((p) => p.romaneioId === id && p.status === 'pendente').map((p) => ({ id: p.id, status: statusPendentes })));
     act.upd('romaneios', id, { finalizado: true });
   },
-  desfazer: (id) => act.upd('paradas', id, { status: 'pendente', baixaEm: null, gps: null }),
+  desfazer: (id) => {
+    if (papel === 'motorista') return motoristaRpc('motorista_desfazer', { p_parada: id }, (p) => ({ ...p, status: 'pendente', baixaEm: null, gps: null }), id);
+    return act.upd('paradas', id, { status: 'pendente', baixaEm: null, gps: null });
+  },
 
   /* grupos: [{ empresaId, paradas }] — um romaneio por parceiro (um PDF da Total pode trazer pacote e cartão) */
   importar: ({ data, arquivo, grupos, motoristaId = null }) => setState((s) => {
@@ -85,6 +102,7 @@ export const act = {
   atribuir: (ids, motoristaId) => setState((s) => { const set = new Set(ids); return { ...s, paradas: s.paradas.map((p) => (set.has(p.id) ? { ...p, motoristaId: motoristaId || null } : p)) }; }),
   /* bipagem: confere o pacote na carga do motorista (e o atribui a ele se ainda não tinha dono) */
   bipar: (codigo, motoristaId) => {
+    if (papel === 'motorista') return biparNuvem(codigo);
     const cod = String(codigo).trim().toLowerCase();
     const s = getState();
     const p = s.paradas.find((x) => x.pacotes.some((c) => c.toLowerCase() === cod));
@@ -127,3 +145,181 @@ export const act = {
     act.upd('acertos', acertoId, { aprovadoEm: null, lancId: null });
   },
 };
+
+/* ===================== driver de nuvem ===================== */
+let papel = null;            // 'dono' | 'motorista' | null
+let canal = null, timer = 0;
+
+const snake = (k) => k.replace(/[A-Z]/g, (c) => '_' + c.toLowerCase());
+const RENOMEAR = { lancId: 'lancamento_id' };
+/* tabela → colunas (nomes do app) e, por tabela, o que vira data/numérico */
+const TAB = {
+  empresas: ['id', 'nome', 'tarifa', 'prazoDias'],
+  motoristas: ['id', 'nome', 'tipo', 'valor', 'ativo', 'porParceiro'],       // userId só pela Edge Function
+  romaneios: ['id', 'data', 'empresaId', 'arquivo', 'finalizado'],
+  paradas: ['id', 'romaneioId', 'motoristaId', 'endereco', 'bairro', 'cidade', 'cliente', 'pacotes', 'status', 'baixaEm', 'gps', 'bipados', 'bipadoEm'],
+  lancamentos: ['id', 'data', 'tipo', 'categoria', 'descricao', 'valor', 'pago', 'venc', 'origem'],
+  acertos: ['id', 'motoristaId', 'ini', 'fim', 'descontos', 'aprovadoEm', 'lancId'],
+  veiculos: ['id', 'placa', 'motoristaId', 'rastreadorId', 'instalado'],
+  contagens: ['id', 'data', 'motoristaId', 'empresaId', 'qtd'],
+  conferencias: ['id', 'ini', 'empresaId', 'informado', 'ajuste'],
+};
+const ORDEM = Object.keys(TAB);              // pais antes dos filhos
+const COL_AJ = ['saldoInicial', 'valorPadrao', 'meta', 'categorias', 'impostoPct', 'fixas', 'contarPor'];
+
+function paraLinha(col, x) {
+  const r = {};
+  for (const k of TAB[col]) {
+    if (k === 'gps') { r.lat = x.gps?.lat ?? null; r.lng = x.gps?.lng ?? null; continue; }
+    let v = x[k]; if (v === undefined || v === '') v = null;
+    r[RENOMEAR[k] || snake(k)] = v;
+  }
+  // colunas NOT NULL que o app às vezes deixa vazias
+  if (col === 'paradas') { r.pacotes = x.pacotes || []; r.bipados = x.bipados || {}; r.status = x.status || 'pendente'; }
+  if (col === 'motoristas') r.por_parceiro = x.porParceiro || {};
+  if (col === 'acertos') r.descontos = x.descontos || [];
+  return r;
+}
+const camel = (k) => k.replace(/_([a-z])/g, (_, c) => c.toUpperCase());
+function deLinha(col, r) {
+  const o = {};
+  for (const k of TAB[col]) {
+    if (k === 'gps') { o.gps = r.lat != null && r.lng != null ? { lat: r.lat, lng: r.lng } : null; continue; }
+    const c = RENOMEAR[k] || snake(k);
+    o[k] = r[c] ?? (k === 'pacotes' ? [] : null);
+  }
+  if (col === 'motoristas') o.temLogin = Boolean(r.user_id);     // só leitura: o vínculo é feito pela Edge Function
+  return o;
+}
+const ajDeLinha = (r) => Object.fromEntries(COL_AJ.map((k) => [k, k === 'impostoPct' ? Number(r[snake(k)]) : r[snake(k)]]));
+const ajParaLinha = (a) => ({ id: 1, ...Object.fromEntries(COL_AJ.map((k) => [snake(k), a[k]])) });
+
+/* status de gravação (para o aviso na tela) */
+const sSubs = new Set();
+let sync = { pendentes: 0, erro: '' };
+const setSync = (p) => { sync = { ...sync, ...p }; sSubs.forEach((f) => f()); };
+export const useSync = () => useSyncExternalStore((f) => { sSubs.add(f); return () => sSubs.delete(f); }, () => sync);
+
+let fila = Promise.resolve();
+function enfileirar(tarefa) {
+  setSync({ pendentes: sync.pendentes + 1 });
+  fila = fila.then(async () => {
+    let ultimo;
+    for (let i = 0; i < 3; i++) {
+      try { await tarefa(await sb()); setSync({ erro: '' }); return; } catch (e) { ultimo = e; await new Promise((r) => setTimeout(r, 600 * (i + 1))); }
+    }
+    console.error('Falha ao gravar', ultimo);
+    setSync({ erro: 'Não foi possível salvar. Confira a internet; vou recarregar os dados do servidor.' });
+    await carregarTudo().catch(() => {});
+  }).finally(() => setSync({ pendentes: Math.max(0, sync.pendentes - 1) }));
+}
+const lotes = (a, n = 400) => Array.from({ length: Math.ceil(a.length / n) }, (_, i) => a.slice(i * n, i * n + n));
+const falha = (e) => { if (e) throw new Error(e.message); };
+
+function sincronizar(antes, depois) {
+  if (papel !== 'dono') return;
+  const apagar = [], gravar = [];
+  for (const col of ORDEM) {
+    if (antes[col] === depois[col]) continue;
+    const prev = new Map(antes[col].map((x) => [x.id, x])), atual = new Set(depois[col].map((x) => x.id));
+    const rem = antes[col].filter((x) => !atual.has(x.id)).map((x) => x.id);
+    const mud = depois[col].filter((x) => prev.get(x.id) !== x);
+    if (rem.length) apagar.unshift([col, rem]);          // filhos antes dos pais
+    if (mud.length) gravar.push([col, mud.map((x) => paraLinha(col, x))]);
+  }
+  const aj = antes.ajustes !== depois.ajustes ? ajParaLinha(depois.ajustes) : null;
+  if (!apagar.length && !gravar.length && !aj) return;
+  enfileirar(async (c) => {
+    for (const [col, ids] of apagar) for (const l of lotes(ids)) falha((await c.from(col).delete().in('id', l)).error);
+    for (const [col, linhas] of gravar) for (const l of lotes(linhas)) falha((await c.from(col).upsert(l, { onConflict: 'id' })).error);
+    if (aj) falha((await c.from('ajustes').upsert(aj, { onConflict: 'id' })).error);
+  });
+}
+
+async function lerTudo(c, tabela) {
+  const todos = [];
+  for (let de = 0; ; de += 1000) {
+    const { data, error } = await c.from(tabela).select('*').order('id').range(de, de + 999);
+    falha(error); todos.push(...data);
+    if (data.length < 1000) break;
+  }
+  return todos;
+}
+async function carregarTudo() {
+  const c = await sb();
+  const [tabs, aj] = await Promise.all([
+    Promise.all(ORDEM.map((t) => lerTudo(c, t))),
+    c.from('ajustes').select('*').eq('id', 1).maybeSingle(),
+  ]);
+  falha(aj.error);
+  const novo = { ...vazio(), demo: false };
+  ORDEM.forEach((t, i) => { novo[t] = tabs[i].map((r) => deLinha(t, r)); });
+  if (aj.data) novo.ajustes = { ...novo.ajustes, ...ajDeLinha(aj.data) };
+  setRemoto(() => novo);
+}
+
+async function carregarMotorista() {
+  const c = await sb();
+  const { data, error } = await c.rpc('motorista_meus_dados');
+  falha(error);
+  if (data?.erro) throw new Error('Seu login ainda não está vinculado a um motorista. Fale com a Fenix.');
+  const m = data.motorista;
+  setRemoto((s) => ({
+    ...vazio(),
+    motoristas: [{ id: m.id, nome: m.nome, tipo: m.tipo, valor: m.valor, ativo: m.ativo, porParceiro: m.por_parceiro || {} }],
+    paradas: (data.paradas || []).map((p) => ({ id: p.id, romaneioId: null, motoristaId: m.id, endereco: p.endereco, bairro: p.bairro, cidade: p.cidade,
+      cliente: p.cliente, pacotes: p.pacotes || [], status: p.status, baixaEm: p.baixa_em, gps: null, bipados: p.bipados || {}, bipadoEm: null })),
+    ajustes: s.ajustes,
+  }));
+  return m.id;
+}
+
+async function motoristaRpc(nome, args, aplicar, paradaId) {
+  const antes = state;
+  setRemoto((s) => ({ ...s, paradas: s.paradas.map((p) => (p.id === paradaId ? aplicar(p) : p)) }));   // otimista
+  try { const c = await sb(); falha((await c.rpc(nome, args)).error); setSync({ erro: '' }); }
+  catch (e) { setRemoto(() => antes); setSync({ erro: e.message || 'Não foi possível salvar a baixa.' }); }
+}
+async function biparNuvem(codigo) {
+  try {
+    const c = await sb();
+    const { data, error } = await c.rpc('motorista_bipar', { p_codigo: codigo });
+    falha(error);
+    if (data.ok && !data.repetido) await carregarMotorista();
+    const cod = String(codigo).trim().toLowerCase();
+    const parada = state.paradas.find((p) => p.pacotes.some((x) => x.toLowerCase() === cod)) || { endereco: data.endereco || '' };
+    return { ...data, parada, completa: parada.pacotes ? Object.keys(parada.bipados || {}).length === parada.pacotes.length : false };
+  } catch (e) { return { ok: false, motivo: 'erro_rede' }; }
+}
+
+export async function iniciarNuvem(p) {
+  if (!nuvem) return;
+  encerrarNuvem();
+  papel = p;
+  const c = await sb();
+  if (p === 'dono') {
+    await carregarTudo();
+    canal = c.channel('paradas-fenix').on('postgres_changes', { event: '*', schema: 'public', table: 'paradas' }, (ev) => {
+      if (ev.eventType === 'DELETE') return setRemoto((s) => ({ ...s, paradas: s.paradas.filter((x) => x.id !== ev.old.id) }));
+      const novo = deLinha('paradas', ev.new);
+      setRemoto((s) => {
+        const i = s.paradas.findIndex((x) => x.id === novo.id);
+        if (i < 0) return { ...s, paradas: [...s.paradas, novo] };
+        if (JSON.stringify(s.paradas[i]) === JSON.stringify(novo)) return s;
+        const l = s.paradas.slice(); l[i] = novo; return { ...s, paradas: l };
+      });
+    }).subscribe();
+  } else {
+    await carregarMotorista();
+    timer = setInterval(() => carregarMotorista().catch(() => {}), 30000);
+  }
+}
+export function encerrarNuvem() {
+  papel = null; clearInterval(timer);
+  if (canal) { sb().then((c) => c.removeChannel(canal)).catch(() => {}); canal = null; }
+  if (nuvem) setRemoto(() => vazio());     // nada de dado pessoal na memória depois de sair
+}
+
+/* usado pela tela de Ajustes ao criar o login do motorista */
+export const aguardarGravacao = () => fila;
+export const marcarLogin = (id, temLogin) => setRemoto((s) => ({ ...s, motoristas: s.motoristas.map((m) => (m.id === id ? { ...m, temLogin } : m)) }));

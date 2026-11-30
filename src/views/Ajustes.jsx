@@ -1,10 +1,50 @@
 import { useState } from 'react';
 import { brl, uid } from '../lib.js';
-import { act, getState, useStore } from '../store.js';
+import { act, aguardarGravacao, getState, marcarLogin, useStore } from '../store.js';
+import { loginMotorista, temServidor } from '../auth.js';
 import { Icon, Money } from '../ui.jsx';
 
 /* grava só ao sair do campo (evita regravar a cada tecla) */
 const Texto = ({ valor, onSave, ...r }) => <input className="inp" defaultValue={valor} key={valor} onBlur={(e) => e.target.value.trim() && e.target.value !== valor && onSave(e.target.value.trim())} {...r} />;
+
+/* Login do app do motorista. Criado só pela Edge Function (a chave de administração nunca vai ao navegador). */
+function LoginMotorista({ m }) {
+  const [aberto, setAberto] = useState(false);
+  const [email, setEmail] = useState('');
+  const [senha, setSenha] = useState('');
+  const [msg, setMsg] = useState('');
+  const [busy, setBusy] = useState(false);
+  async function enviar(acao) {
+    setBusy(true); setMsg('');
+    try {
+      await aguardarGravacao();                                   // o cadastro do motorista precisa já estar no servidor
+      await loginMotorista(acao, { motoristaId: m.id, email, senha });
+      if (acao === 'criar') marcarLogin(m.id, true);
+      if (acao === 'remover') marcarLogin(m.id, false);
+      setMsg(acao === 'remover' ? 'Login removido.' : 'Pronto. Passe o e-mail e a senha ao motorista.');
+      setSenha(''); if (acao !== 'senha') setAberto(false);
+    } catch (e) { setMsg(e.message); }
+    setBusy(false);
+  }
+  return (
+    <div style={{ flexBasis: '100%' }}>
+      <div className="row" style={{ flexWrap: 'wrap', gap: 8 }}>
+        <span className={`tag ${m.temLogin ? 'ok' : 'warn'}`}>{m.temLogin ? 'Tem login no app' : 'Sem login no app'}</span>
+        <button className="btn sm" onClick={() => setAberto(!aberto)}>{m.temLogin ? 'Trocar senha / remover' : 'Criar login'}</button>
+      </div>
+      {aberto && (
+        <div className="row" style={{ marginTop: 8, flexWrap: 'wrap', alignItems: 'end' }}>
+          {!m.temLogin && <label className="f" style={{ flex: '2 1 200px' }}>E-mail do motorista<input className="inp" type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="off" /></label>}
+          <label className="f" style={{ flex: '1 1 160px' }}>{m.temLogin ? 'Nova senha' : 'Senha (mín. 8)'}<input className="inp" type="text" value={senha} onChange={(e) => setSenha(e.target.value)} autoComplete="new-password" /></label>
+          {m.temLogin
+            ? <><button className="btn ac" disabled={busy || senha.length < 8} onClick={() => enviar('senha')}>Trocar senha</button><button className="btn danger" disabled={busy} onClick={() => window.confirm(`Remover o login de ${m.nome}? Ele perde o acesso ao app.`) && enviar('remover')}>Remover login</button></>
+            : <button className="btn ac" disabled={busy || !email || senha.length < 8} onClick={() => enviar('criar')}>Criar login</button>}
+        </div>
+      )}
+      {msg && <p className="small muted" role="status" style={{ marginTop: 6 }}>{msg}</p>}
+    </div>
+  );
+}
 
 export default function Ajustes() {
   const S = useStore();
@@ -40,6 +80,7 @@ export default function Ajustes() {
                   <p className="small muted">Em branco = vale o valor por pacote do motorista. Ex.: cartão a R$ 1,20 mesmo para quem ganha R$ 1,80.</p>
                 </details>
               )}
+              {temServidor && <LoginMotorista m={x} />}
               <button className="btn sm danger" onClick={() => window.confirm(`Remover ${x.nome}? As paradas dele ficam sem motorista.`) && (act.del('motoristas', x.id), S.paradas.filter((p) => p.motoristaId === x.id).forEach((p) => act.upd('paradas', p.id, { motoristaId: null })))} aria-label={`Remover ${x.nome}`}><Icon n="x" size={14} /></button>
             </div>
           ))}
@@ -116,11 +157,11 @@ export default function Ajustes() {
 
       <div className="card">
         <h2>Dados</h2>
-        <p className="sub">Hoje os dados ficam só neste navegador. Faça backup antes de limpar o navegador. Quando o Supabase for conectado, tudo passa a ficar na nuvem.</p>
+        <p className="sub">{temServidor ? 'Os dados ficam no servidor da Fenix, com cópia diária automática no Google Drive. O backup abaixo é uma cópia extra, baixada neste aparelho.' : 'Hoje os dados ficam só neste navegador. Faça backup antes de limpar o navegador.'}</p>
         <div className="row">
           <button className="btn" onClick={backup}>Baixar backup (JSON)</button>
-          <button className="btn" disabled={carregando} onClick={async () => { if (!S.romaneios.length || window.confirm('Isso substitui tudo pelos dados fictícios. Continuar?')) { setCarregando(true); await act.carregarDemo(); setCarregando(false); } }}>Carregar dados fictícios</button>
-          <button className="btn danger" onClick={() => window.confirm('Apagar TODOS os dados deste navegador? Isso não pode ser desfeito.') && act.limpar()}>Apagar tudo</button>
+          {!temServidor && <><button className="btn" disabled={carregando} onClick={async () => { if (!S.romaneios.length || window.confirm('Isso substitui tudo pelos dados fictícios. Continuar?')) { setCarregando(true); await act.carregarDemo(); setCarregando(false); } }}>Carregar dados fictícios</button>
+          <button className="btn danger" onClick={() => window.confirm('Apagar TODOS os dados deste navegador? Isso não pode ser desfeito.') && act.limpar()}>Apagar tudo</button></>}
         </div>
         {S.demo && <p className="small warn" style={{ marginTop: 10 }}>Os dados atuais são fictícios de demonstração ({brl(S.ajustes.saldoInicial)} de saldo inicial é inventado).</p>}
       </div>

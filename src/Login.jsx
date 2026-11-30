@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { entrar, temServidor } from './auth.js';
+import { entrar, modoDemo, temServidor } from './auth.js';
 import { act } from './store.js';
 import { logoCompleta } from './theme.js';
 import PhoenixStage from './components/PhoenixStage.jsx';
@@ -133,6 +133,8 @@ export default function Login({ tema, onEntrar }) {
               {erro && <p className="l-err" role="alert">{erro}</p>}
               <button className="l-go" disabled={busy || !email || !senha}>{busy ? 'Entrando…' : 'Entrar'}</button>
             </>
+          ) : !modoDemo ? (
+            <p className="l-err" role="alert">Sistema ainda não configurado neste endereço. Fale com a Astrovia Solutions.</p>
           ) : (
             <>
               <button type="button" className="l-go" disabled={busy} onClick={() => demo('dono', true)}>Entrar com dados fictícios</button>
