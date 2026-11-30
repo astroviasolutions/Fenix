@@ -83,6 +83,7 @@ export function gerarDemo() {
   L(addDias(h, 6), 'entrada', 'Repasse de parceira', 'Repasse Plataforma A (previsto)', 380000, false, addDias(h, 6));
   /* contagem manual fictícia dos últimos dias (parte dos dias sem bipagem, como na planilha) */
   for (let d = -13; d <= -1; d++) for (const m of s.motoristas.slice(0, 5)) for (const e of s.empresas) { if (r() < 0.6) s.contagens.push({ id: uid(), data: addDias(h, d), motoristaId: m.id, empresaId: e.id, qtd: 8 + Math.floor(r() * 40) }); }
+  s.entradas = s.empresas.flatMap((e, i) => [{ id: uid(), data: addDias(h, -14), empresaId: e.id, qtd: 900 + i * 300, obs: 'Carga da quinzena' }, { id: uid(), data: addDias(h, -4), empresaId: e.id, qtd: 400 + i * 100, obs: '' }]);
   s.veiculos = [{ id: uid(), placa: 'ABC1D23', motoristaId: 'm1', rastreadorId: '', instalado: false }];
   return s;
 }

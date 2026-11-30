@@ -114,6 +114,16 @@ create table if not exists public.contagens (
 );
 create index if not exists contagens_data on public.contagens (data);
 
+-- Entrada de pacotes por empresa (o que chegou para entregar). O painel abate o que foi entregue/encerrado na Contagem.
+create table if not exists public.entradas (
+  id uuid primary key default gen_random_uuid(),
+  data date not null,
+  empresa_id uuid not null references public.empresas(id) on delete cascade,
+  qtd integer not null check (qtd > 0),
+  obs text
+);
+create index if not exists entradas_data on public.entradas (data);
+
 -- Conferência com o parceiro por quinzena: o que ele informa × o que foi lançado.
 create table if not exists public.conferencias (
   id uuid primary key default gen_random_uuid(),
@@ -155,6 +165,7 @@ alter table public.lancamentos enable row level security;
 alter table public.acertos     enable row level security;
 alter table public.veiculos    enable row level security;
 alter table public.contagens   enable row level security;
+alter table public.entradas    enable row level security;
 alter table public.conferencias enable row level security;
 alter table public.ajustes     enable row level security;
 
@@ -162,7 +173,7 @@ alter table public.ajustes     enable row level security;
 do $$
 declare t text;
 begin
-  foreach t in array array['empresas','motoristas','romaneios','paradas','lancamentos','acertos','veiculos','ajustes','contagens','conferencias'] loop
+  foreach t in array array['empresas','motoristas','romaneios','paradas','lancamentos','acertos','veiculos','ajustes','contagens','conferencias','entradas'] loop
     execute format('drop policy if exists dono_total on public.%I', t);
     execute format('create policy dono_total on public.%I for all to authenticated using ((select public.eh_dono())) with check ((select public.eh_dono()))', t);
   end loop;
@@ -251,7 +262,7 @@ grant execute on function public.eh_dono() to authenticated;
 -- Permissões de tabela: o Supabase novo não dá nada ao 'authenticated'. O RLS acima é quem filtra.
 revoke all on all tables in schema public from anon;
 grant select, insert, update, delete on public.empresas, public.motoristas, public.romaneios, public.paradas,
-  public.lancamentos, public.acertos, public.veiculos, public.contagens, public.conferencias, public.ajustes to authenticated;
+  public.lancamentos, public.acertos, public.veiculos, public.contagens, public.conferencias, public.entradas, public.ajustes to authenticated;
 grant select, update on public.perfis to authenticated;
 grant select, insert, update, delete on all tables in schema public to service_role;   -- Edge Functions (backup, motorista-login)
 grant usage on schema public to service_role;

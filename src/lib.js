@@ -294,3 +294,38 @@ export function resultadoQuinzena(S, q) {
   const impostos = Math.round(receita * (S.ajustes.impostoPct || 0));
   return { q, entradas, receita, motoristas, custoMot, fixas, custoFixas, comb, impostos, saldo: receita - custoMot - custoFixas - comb - impostos, divergencias: u.divergencias.length, semTarifa: entradas.some((x) => x.semTarifa) };
 }
+
+
+/* Mostruário por empresa: quanto entrou, quanto já foi entregue ou encerrado, quanto falta e ONDE está (com cada motorista hoje ou na base),
+   o dinheiro da quinzena (recebe × paga) e os números que não batem. Tudo calculado do que é lançado na Contagem. */
+export function painelEmpresas(S, q, hojeISO) {
+  const contagens = S.contagens || [], entradasTodas = S.entradas || [];
+  const nomeM = (id) => S.motoristas.find((m) => m.id === id)?.nome || '—';
+  return S.empresas.map((e) => {
+    const entradas = entradasTodas.filter((x) => x.empresaId === e.id).sort((a, b) => b.data.localeCompare(a.data));
+    const entrou = entradas.reduce((t, x) => t + x.qtd, 0);
+    const regs = contagens.filter((c) => c.empresaId === e.id);
+    const entregues = regs.reduce((t, c) => t + (c.qtd || 0), 0);
+    const encerrados = regs.reduce((t, c) => t + (c.ocorrencias || []).filter((o) => o.status === 'encerrado').reduce((a, o) => a + o.qtd, 0), 0);
+    const falta = Math.max(0, entrou - entregues - encerrados);
+    const rota = regs.filter((c) => c.data === hojeISO && c.saiu != null).map((c) => ({ motoristaId: c.motoristaId, nome: nomeM(c.motoristaId), n: Math.max(0, c.saiu - (c.qtd || 0)) })).filter((x) => x.n > 0);
+    const emRota = Math.min(rota.reduce((t, x) => t + x.n, 0), falta);
+    const naBase = Math.max(0, falta - emRota);
+    const doPeriodo = regs.filter((c) => c.data >= q.ini && c.data <= q.fim);
+    const entreguesQ = doPeriodo.reduce((t, c) => t + (c.qtd || 0), 0);
+    const recebe = e.tarifa > 0 ? entreguesQ * e.tarifa : 0;
+    let paga = 0;
+    for (const m of S.motoristas) {
+      if (m.tipo === 'fixo') continue;
+      const n = doPeriodo.filter((c) => c.motoristaId === m.id).reduce((t, c) => t + (c.qtd || 0), 0);
+      paga += n * valorPacote(S, m, e.id);
+    }
+    const conf = (S.conferencias || []).find((x) => x.ini === q.ini && x.empresaId === e.id);
+    const informado = conf?.informado ?? null;
+    const erros = [];
+    if (entradas.length && entregues + encerrados > entrou) erros.push({ tipo: 'acima_entrada', texto: `Foram lançados ${entregues + encerrados} entregues/encerrados, mas só entraram ${entrou}. Sobram ${entregues + encerrados - entrou} no lançamento.`, n: entregues + encerrados - entrou });
+    for (const c of regs) if (c.saiu != null && (c.qtd || 0) > c.saiu) erros.push({ tipo: 'mais_que_saiu', texto: `${nomeM(c.motoristaId)} em ${c.data.slice(8)}/${c.data.slice(5, 7)}: entregou ${c.qtd}, mas só saíram ${c.saiu}.`, n: c.qtd - c.saiu });
+    if (informado != null && informado !== entreguesQ) erros.push({ tipo: 'parceiro_difere', texto: `O parceiro informa ${informado} na quinzena e foram lançados ${entreguesQ} (dif ${informado - entreguesQ > 0 ? '+' : ''}${informado - entreguesQ}).`, n: informado - entreguesQ });
+    return { empresa: e, entradas, entrou, entregues, encerrados, falta, rota, emRota, naBase, entreguesQ, recebe, paga, fica: recebe - paga, informado, erros, semEntrada: !entradas.length && entregues > 0 };
+  });
+}

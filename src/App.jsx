@@ -3,6 +3,7 @@ import { sair, sessaoAtual, temServidor } from './auth.js';
 import Login from './Login.jsx';
 import { encerrarNuvem, iniciarNuvem, useStore, useSync } from './store.js';
 import { logoRedonda, useTema } from './theme.js';
+import { definirNav } from './nav.js';
 import { Icon } from './ui.jsx';
 
 const Painel = lazy(() => import('./views/Painel.jsx'));
@@ -138,7 +139,7 @@ export default function App() {
           <div><h1>{titulo}</h1><p>{sub}</p></div>
           <div className="tools">{Status}{Toggle}</div>
         </header>
-        <Suspense fallback={Carregando}><Tela ir={setAba} /></Suspense>
+        <Suspense fallback={Carregando}><Tela ir={(id, ex) => { definirNav(ex); setAba(id); }} /></Suspense>
       </main>
     </>
   );

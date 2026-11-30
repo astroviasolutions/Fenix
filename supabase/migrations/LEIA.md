@@ -2,3 +2,4 @@ O estado do banco é o `supabase/schema.sql` (aplicado como migrations `schema_i
 Mudanças futuras: crie `NNN_descricao.sql` aqui e aplique no projeto; mantenha o schema.sql em dia.
 - `006_contagens_saiu.sql`: coluna `saiu` e `qtd` opcional em `contagens` (baixa do dia: saiu × entregues) e `motivos` (por que ficou em base).
 - `007_tratar_motivos_e_modulo_cargas.sql`: `contagens.ocorrencias` (o que ficou em base, com motivo, código do pacote, anotação e destino) e `ajustes.usa_cargas` (módulo de cargas desligado por padrão).
+- `008_entradas.sql`: tabela `entradas` (pacotes que chegaram de cada empresa), com RLS só do dono.

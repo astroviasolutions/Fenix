@@ -1,11 +1,12 @@
 import { Fragment, useMemo, useState } from 'react';
-import { addDias, brl, dataBR, hoje, norm, num, pacotesPeriodo, quinzena, quinzenaAnterior, quinzenaSeguinte, valorMotorista } from '../lib.js';
+import { addDias, brl, dataBR, hoje, norm, num, painelEmpresas, pacotesPeriodo, quinzena, quinzenaAnterior, quinzenaSeguinte, valorMotorista } from '../lib.js';
 import { act, useStore } from '../store.js';
 import { temServidor } from '../auth.js';
 import { Chips, Icon, Vazio } from '../ui.jsx';
 import { numeroOuNulo } from '../controle.js';
 import { Ferramentas, ImportarPlanilha } from './ControleExcel.jsx';
 import Fechamento from './Fechamento.jsx';
+import { consumirNav } from '../nav.js';
 
 const MOTIVOS = [['avaria', 'Avaria'], ['devolucao', 'Devolução'], ['endereco', 'Endereço incorreto'], ['ausente', 'Cliente ausente'], ['outro', 'Outro']];
 const DIAS = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
@@ -52,10 +53,12 @@ function Cel({ valor, onSave, r, c, rotulo }) {
 /* Tudo se lança aqui, à mão. O sistema só calcula: falta, em base, totais e valor a pagar. */
 export default function Contagem() {
   const S = useStore();
+  const [inicial] = useState(() => consumirNav() || {});   // vindo do Painel: dia e motorista já escolhidos
   const [aba, setAba] = useState('dia');
-  const [dia, setDiaEstado] = useState(hoje());
-  const [q, setQ] = useState(() => quinzena(hoje()));
-  const [motId, setMotId] = useState('');
+  const [dia, setDiaEstado] = useState(inicial.dia || hoje());
+  const [q, setQ] = useState(() => quinzena(inicial.dia || hoje()));
+  const [motId, setMotId] = useState(inicial.motorista || '');
+  const [fMot, setFMot] = useState(inicial.motorista || '');
   const [novo, setNovo] = useState({ m: '', e: '', saiu: '' });
   const [impVazio, setImpVazio] = useState(false);
   const [filtroOc, setFiltroOc] = useState({ ver: 'abertas', busca: '' });
@@ -92,7 +95,7 @@ export default function Contagem() {
   const lancarDia = () => {
     const d = dia;
     const linhas = [];
-    for (const m of S.motoristas) for (const e of emps) { const x = get(d, m.id, e.id); if (x && (x.saiu != null || x.manual != null)) linhas.push({ m, e, x }); }
+    for (const m of S.motoristas) { if (fMot && m.id !== fMot) continue; for (const e of emps) { const x = get(d, m.id, e.id); if (x && (x.saiu != null || x.manual != null)) linhas.push({ m, e, x }); } }
     const ent = (x) => x.manual ?? 0;
     const tSaiu = linhas.reduce((t, l) => t + (l.x.saiu || 0), 0);
     const tEnt = linhas.reduce((t, l) => t + ent(l.x), 0);
@@ -102,9 +105,10 @@ export default function Contagem() {
     const tMot = Object.fromEntries(MOTIVOS.map(([k]) => [k, linhas.reduce((t, l) => t + (l.x.ocorrencias || []).filter((o) => o.motivo === k).reduce((a, o) => a + o.qtd, 0), 0)]));
     const tSem = linhas.reduce((t, l) => t + Math.max(0, emBase(l.x) - somaOc(l.x.ocorrencias)), 0);
     const salvar = (m, e, patch) => act.contarCarga(d, m.id, e.id, patch);
-    const mNovo = S.motoristas.find((m) => m.id === novo.m) || S.motoristas[0], eNovo = emps.find((e) => e.id === novo.e) || emps[0];
+    const mNovo = S.motoristas.find((m) => m.id === (novo.m || fMot)) || S.motoristas[0], eNovo = emps.find((e) => e.id === novo.e) || emps[0];
     const adicionar = () => { const n = numeroOuNulo(novo.saiu); if (n == null || n < 0) return; salvar(mNovo, eNovo, { saiu: n }); setNovo({ ...novo, saiu: '' }); };
     const somaQ = emps.map((e) => lista(q.ini, q.fim).reduce((t, dd) => t + S.motoristas.reduce((a, m) => a + (get(dd, m.id, e.id)?.manual || 0), 0), 0));
+    const alertas = painelEmpresas(S, q, d).flatMap((c) => c.erros.filter((e) => e.tipo !== 'parceiro_difere').map((e) => ({ ...e, empresa: c.empresa.nome })));
     const todas = [];
     for (const c of S.contagens || []) for (const o of c.ocorrencias || []) todas.push({ c, o });
     todas.sort((a, b) => a.c.data.localeCompare(b.c.data));
@@ -132,6 +136,12 @@ export default function Contagem() {
           )}
         </div>
 
+        {alertas.length > 0 && (
+          <div className="card" role="alert" style={{ borderColor: 'var(--bad, #d9463a)' }}>
+            <b className="down">Números que não batem</b>
+            <div className="list" style={{ marginTop: 6 }}>{alertas.map((a, i) => <div className="item" key={i}><span className="small"><b>{a.empresa}</b> · {a.texto}</span></div>)}</div>
+          </div>
+        )}
         {somaQ.some((n) => n) && (
           <div className="card">
             <div className="row" style={{ gap: 14, flexWrap: 'wrap', alignItems: 'baseline' }}>
@@ -154,7 +164,10 @@ export default function Contagem() {
         </div>
 
         <div className="card">
-          <h2 style={{ marginBottom: 10 }}>2. Dar baixa nas entregas</h2>
+          <div className="row between" style={{ marginBottom: 10, gap: 10, flexWrap: 'wrap' }}>
+            <h2>2. Dar baixa nas entregas</h2>
+            <Chips valor={fMot} onChange={setFMot} opcoes={[['', 'Todos'], ...S.motoristas.map((m) => [m.id, m.nome])]} />
+          </div>
           {linhas.length === 0 ? <p className="muted">Nenhuma carga neste dia ainda. Lance no passo 1 e ela aparece aqui para dar baixa.</p> : (
             <div className="tbl-wrap"><table className="tbl grade"><thead><tr><th>Motorista</th><th>Parceiro</th><th className="r">Saiu</th><th className="r">Entregues</th><th>Dar baixa</th><th className="r">Em base</th><th style={{ minWidth: 90 }}>Andamento</th></tr></thead><tbody>
               {linhas.map(({ m, e, x }, ri) => {
@@ -172,7 +185,7 @@ export default function Contagem() {
                         <button className="btn sm" onClick={() => salvar(m, e, { qtd: entregues + 5 })}>+5</button>
                         {saiu != null && falta > 0 && <button className="btn sm" onClick={() => salvar(m, e, { qtd: saiu })}><Icon n="check" size={14} /> Tudo</button>}
                       </div></td>
-                      <td className="r">{saiu == null ? <span className="muted small">sem carga</span> : excesso ? <span className="warn small">{num(excesso)} a mais</span> : falta > 0 ? <b className="warn">{num(falta)}</b> : <span className="up">✔ 0</span>}</td>
+                      <td className="r">{saiu == null ? <span className="muted small">sem carga</span> : excesso ? <b className="down small" title="Entregou mais do que saiu: confira o número">ERRO: {num(excesso)} a mais</b> : falta > 0 ? <b className="warn">{num(falta)}</b> : <span className="up">✔ 0</span>}</td>
                       <td>{saiu ? <div style={{ height: 8, borderRadius: 6, background: 'var(--line)', overflow: 'hidden' }} role="progressbar" aria-valuenow={p} aria-valuemin={0} aria-valuemax={100} aria-label={`${m.nome}, ${e.nome}: ${p}% entregue`}><div style={{ width: `${p}%`, height: '100%', background: p >= 100 ? 'var(--up, #2e9e5b)' : 'var(--ac)' }} /></div> : null}</td></tr>
                     {falta > 0 && (
                       <tr><td colSpan={7} style={{ paddingTop: 0 }}>

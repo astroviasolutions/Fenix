@@ -15,6 +15,7 @@ const nuvem = temServidor;
 export const vazio = () => ({
   v: 1, demo: false,
   empresas: [], motoristas: [], romaneios: [], paradas: [], lancamentos: [], acertos: [], veiculos: [],
+  entradas: [],       // pacotes que chegaram de cada empresa: { data, empresaId, qtd, obs }
   contagens: [],      // lançamento manual: { data, motoristaId, empresaId, qtd }
   conferencias: [],   // conferência com o parceiro: { ini, empresaId, informado, ajuste }
   ajustes: { saldoInicial: 0, valorPadrao: 0, meta: 0, categorias: [], impostoPct: 0, fixas: [], usaCargas: false },
@@ -186,6 +187,7 @@ const RENOMEAR = { lancId: 'lancamento_id' };
 /* tabela → colunas (nomes do app) e, por tabela, o que vira data/numérico */
 const TAB = {
   empresas: ['id', 'nome', 'tarifa', 'prazoDias'],
+  entradas: ['id', 'data', 'empresaId', 'qtd', 'obs'],
   motoristas: ['id', 'nome', 'tipo', 'valor', 'ativo', 'porParceiro'],       // userId só pela Edge Function
   romaneios: ['id', 'data', 'empresaId', 'arquivo', 'finalizado'],
   paradas: ['id', 'romaneioId', 'motoristaId', 'endereco', 'bairro', 'cidade', 'cliente', 'pacotes', 'status', 'baixaEm', 'gps', 'bipados', 'bipadoEm'],
