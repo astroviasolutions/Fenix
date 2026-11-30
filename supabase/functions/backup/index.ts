@@ -1,21 +1,16 @@
-// Backup diário: devolve TODAS as tabelas em JSON. Quem chama é o Google Apps Script da conta da Fenix,
-// que guarda o arquivo no Google Drive. Protegido por um segredo (BACKUP_TOKEN), sem JWT.
+// Backup diário: devolve TODAS as tabelas em JSON. Quem chama é o Google Apps Script da conta da Fenix.
+// Sem JWT: protegido pela chave que fica em privado.backup_config (conferida no banco, nunca exposta pela API).
 import { createClient } from 'npm:@supabase/supabase-js@2';
 
 const TABELAS = ['empresas', 'motoristas', 'romaneios', 'paradas', 'lancamentos', 'acertos', 'veiculos', 'contagens', 'conferencias', 'ajustes', 'perfis'];
 
-function igual(a: string, b: string) {              // comparação em tempo constante
-  if (a.length !== b.length) return false;
-  let r = 0; for (let i = 0; i < a.length; i++) r |= a.charCodeAt(i) ^ b.charCodeAt(i);
-  return r === 0;
-}
-
 Deno.serve(async (req) => {
-  const esperado = Deno.env.get('BACKUP_TOKEN') || '';
   const recebido = (req.headers.get('Authorization') || '').replace(/^Bearer\s+/i, '');
-  if (esperado.length < 32 || !igual(recebido, esperado)) return new Response('não autorizado', { status: 401 });
-
   const admin = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, { auth: { persistSession: false } });
+  if (recebido.length < 32) return new Response('não autorizado', { status: 401 });
+  const { data: ok } = await admin.rpc('backup_chave_confere', { p: recebido });
+  if (ok !== true) return new Response('não autorizado', { status: 401 });
+
   const out: Record<string, unknown[]> = {};
   for (const t of TABELAS) {
     const linhas: unknown[] = [];

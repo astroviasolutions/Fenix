@@ -4,7 +4,7 @@
  *
  * Configuração (Configurações do projeto → Propriedades do script):
  *   BACKUP_URL   = https://ekmnnlxyehejefzhqakx.supabase.co/functions/v1/backup
- *   BACKUP_TOKEN = o mesmo segredo cadastrado na Edge Function "backup" do Supabase
+ *   BACKUP_TOKEN = o valor de:  select chave from privado.backup_config;  (SQL Editor do Supabase)
  *
  * Depois, execute UMA vez a função `instalar` (autoriza Drive/e-mail e cria o gatilho diário).
  * Teste com `fazerBackup`. O arquivo cai na pasta "Backup Fenix" do Drive, um por dia;
