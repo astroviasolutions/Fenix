@@ -1,20 +1,31 @@
 import { useMemo, useState } from 'react';
-import { acertoQuinzena, brl, dataBR, hoje, num, painelEmpresas, pct, quinzena, quinzenaAnterior, quinzenaSeguinte } from '../lib.js';
+import { acertoQuinzena, brl, dataBR, hoje, num, painelEmpresas, PERIODOS, pct, periodo, quinzena, quinzenaSeguinte } from '../lib.js';
 import { gerarPdf } from '../pdf.js';
 import { act, useStore } from '../store.js';
-import { Icon, Vazio } from '../ui.jsx';
+import { Chips, Icon, Vazio } from '../ui.jsx';
 import Entrada from './EntradaModal.jsx';
 
 const grande = { font: 'italic 800 28px var(--f1)', fontVariantNumeric: 'tabular-nums' };
 const enorme = { font: 'italic 800 40px var(--f1)', lineHeight: 1, fontVariantNumeric: 'tabular-nums' };
+const OPCOES_PER = [...PERIODOS, ['custom', 'Escolher datas']];
 
 export default function Painel({ ir }) {
   const S = useStore();
   const h = hoje();
-  const [q, setQ] = useState(() => quinzena(h));
+  const [per, setPer] = useState(() => { try { return localStorage.getItem('fenix_painel_per') || 'quinzena'; } catch { return 'quinzena'; } });
+  const [custom, setCustom] = useState({ ini: quinzena(h).ini, fim: h });
+  const [mot, setMot] = useState('');                       // filtro de motorista: continua no painel, só muda os números
   const [entrada, setEntrada] = useState({ aberto: false, empresaId: '' });
-  const cards = useMemo(() => painelEmpresas(S, q, h), [S, q, h]);
-  const acertos = useMemo(() => S.motoristas.map((m) => acertoQuinzena(S, m, q)).filter((a) => a.bruto > 0 || a.reg), [S, q]);
+  const mudarPer = (v) => { setPer(v); try { localStorage.setItem('fenix_painel_per', v); } catch { /* sem storage */ } };
+  const q = useMemo(() => (per === 'custom' ? { ini: custom.ini <= custom.fim ? custom.ini : custom.fim, fim: custom.ini <= custom.fim ? custom.fim : custom.ini } : periodo(per)), [per, custom]);
+  const cards = useMemo(() => painelEmpresas(S, q, h, mot), [S, q, h, mot]);
+  const motorista = S.motoristas.find((m) => m.id === mot);
+  /* pagamentos: todas as quinzenas que tocam o período escolhido */
+  const acertos = useMemo(() => {
+    const lista = [];
+    for (let qz = quinzena(q.ini); qz.ini <= q.fim; qz = quinzenaSeguinte(qz)) for (const m of S.motoristas) { if (mot && m.id !== mot) continue; const a = acertoQuinzena(S, m, qz); if (a.bruto > 0 || a.reg) lista.push(a); }
+    return lista;
+  }, [S, q, mot]);
 
   if (!S.empresas.length) {
     return (
@@ -25,56 +36,58 @@ export default function Painel({ ir }) {
   }
 
   const t = (f) => cards.reduce((s, c) => s + f(c), 0);
-  const entrou = t((c) => c.entrou), falta = t((c) => c.falta), entregues = t((c) => c.entregues), recebe = t((c) => c.recebe), paga = t((c) => c.paga);
+  const entrouQ = t((c) => c.entrouQ), saldo = t((c) => c.falta), entreguesQ = t((c) => c.entreguesQ), recebe = t((c) => c.recebe), paga = t((c) => c.paga);
   const jaPago = acertos.filter((a) => a.aprovado).reduce((s, a) => s + a.liquido, 0);
   const aPagar = acertos.filter((a) => !a.aprovado).reduce((s, a) => s + a.liquido, 0);
   const erros = cards.flatMap((c) => c.erros.map((e) => ({ ...e, empresa: c.empresa.nome })));
-  const comCarga = new Set(S.contagens.filter((c) => c.data === h && c.saiu != null).map((c) => c.motoristaId));
   const semTarifa = cards.some((c) => c.empresa.tarifa <= 0 && c.entreguesQ > 0);
+  const rotulo = `${dataBR(q.ini)} a ${dataBR(q.fim)}`;
 
   const pdf = () => gerarPdf({
-    titulo: 'Painel por empresa', subtitulo: `${dataBR(q.ini)} a ${dataBR(q.fim)}`, arquivo: `painel-${q.ini}.pdf`,
-    resumo: [['Entrou', num(entrou)], ['Entregues', num(entregues)], ['Falta entregar', num(falta)], ['Recebe das empresas', brl(recebe)], ['Paga aos motoristas', brl(paga)], ['Fica', brl(recebe - paga)]],
+    titulo: `Painel por empresa${motorista ? ` · ${motorista.nome}` : ''}`, subtitulo: rotulo, arquivo: `painel-${q.ini}-${q.fim}.pdf`,
+    resumo: [['Entregues no período', num(entreguesQ)], ['Falta entregar (total)', num(saldo)], ['Recebe das empresas', brl(recebe)], ['Paga aos motoristas', brl(paga)], ['Fica', brl(recebe - paga)]],
     colunas: ['Empresa', 'Entrou', 'Entregues', 'Falta', 'Recebe', 'Paga', 'Fica'],
-    linhas: cards.map((c) => [c.empresa.nome, num(c.entrou), num(c.entregues), num(c.falta), brl(c.recebe), brl(c.paga), brl(c.fica)]),
+    linhas: cards.map((c) => [c.empresa.nome, num(c.entrou), num(c.entreguesQ), num(c.falta), brl(c.recebe), brl(c.paga), brl(c.fica)]),
   });
 
   return (
     <div className="stack">
       <div className="card">
         <div className="row between" style={{ gap: 12, flexWrap: 'wrap' }}>
-          <div className="row">
-            <button className="btn icon" onClick={() => setQ(quinzenaAnterior(q))} aria-label="Quinzena anterior"><Icon n="left" /></button>
-            <b style={{ font: 'italic 800 22px var(--f1)' }}>{dataBR(q.ini)} a {dataBR(q.fim)}</b>
-            <button className="btn icon" onClick={() => setQ(quinzenaSeguinte(q))} aria-label="Próxima quinzena"><Icon n="right" /></button>
-          </div>
+          <Chips valor={per} onChange={mudarPer} opcoes={OPCOES_PER} />
           <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
-            <button className="btn ac" onClick={() => ir('contagem', { dia: h })}><Icon n="grid" size={18} /> Lançar o dia</button>
+            <button className="btn ac" onClick={() => ir('contagem', { dia: h, motorista: mot })}><Icon n="grid" size={18} /> Lançar o dia</button>
             <button className="btn" onClick={() => setEntrada({ aberto: true, empresaId: '' })}><Icon n="plus" size={18} /> Entrada</button>
             <button className="btn" onClick={pdf}><Icon n="print" size={18} /> PDF</button>
           </div>
         </div>
+        {per === 'custom' && (
+          <div className="row" style={{ gap: 12, flexWrap: 'wrap', marginTop: 12, alignItems: 'flex-end' }}>
+            <label className="f">De<input className="inp" type="date" value={custom.ini} onChange={(e) => e.target.value && setCustom({ ...custom, ini: e.target.value })} /></label>
+            <label className="f">Até<input className="inp" type="date" value={custom.fim} onChange={(e) => e.target.value && setCustom({ ...custom, fim: e.target.value })} /></label>
+          </div>
+        )}
+        <p className="small muted" style={{ marginTop: 10 }}>Período: <b>{rotulo}</b>. Os números de <b>entrega, recebe e paga</b> são deste período; <b>entrou e falta entregar</b> são o saldo de cada cliente.</p>
         {S.motoristas.length > 0 && (
-          <div className="row" style={{ gap: 8, flexWrap: 'wrap', marginTop: 14, alignItems: 'center' }}>
-            <span className="small muted">Dar baixa:</span>
-            {S.motoristas.map((m) => (
-              <button key={m.id} className={`btn sm${comCarga.has(m.id) ? ' ac' : ''}`} onClick={() => ir('contagem', { dia: h, motorista: m.id })} title={comCarga.has(m.id) ? 'Tem carga hoje' : 'Sem carga lançada hoje'}>{m.nome}</button>
-            ))}
+          <div style={{ marginTop: 8 }}>
+            <span className="small muted">Motorista:</span>{' '}
+            <Chips valor={mot} onChange={setMot} opcoes={[['', 'Todos'], ...S.motoristas.map((m) => [m.id, m.nome])]} />
+            {mot && <button className="btn sm" style={{ marginLeft: 8 }} onClick={() => ir('contagem', { dia: h, motorista: mot })}>Abrir {motorista?.nome} na Contagem</button>}
           </div>
         )}
       </div>
 
       <div className="card">
         <div className="row" style={{ gap: 30, flexWrap: 'wrap' }}>
-          <span><span className="small muted">Entrou</span><br /><b style={grande}>{num(entrou)}</b></span>
-          <span><span className="small muted">Entregues</span><br /><b className="up" style={grande}>{num(entregues)}</b></span>
-          <span><span className="small muted">Falta entregar</span><br /><b className={falta ? 'warn' : 'up'} style={grande}>{num(falta)}</b></span>
+          <span><span className="small muted">Entrou no período</span><br /><b style={grande}>{num(entrouQ)}</b></span>
+          <span><span className="small muted">Entregues{motorista ? ` por ${motorista.nome}` : ''}</span><br /><b className="up" style={grande}>{num(entreguesQ)}</b></span>
+          <span><span className="small muted">Falta entregar (saldo)</span><br /><b className={saldo ? 'warn' : 'up'} style={grande}>{num(saldo)}</b></span>
           <span><span className="small muted">Recebe das empresas</span><br /><b style={grande}>{brl(recebe)}</b></span>
-          <span><span className="small muted">Paga aos motoristas</span><br /><b style={grande}>{brl(paga)}</b></span>
+          <span><span className="small muted">Paga {motorista ? `a ${motorista.nome}` : 'aos motoristas'}</span><br /><b style={grande}>{brl(paga)}</b></span>
           <span><span className="small muted">Fica</span><br /><b className={recebe - paga < 0 ? 'down' : 'up'} style={grande}>{brl(recebe - paga)}</b></span>
         </div>
         <div className="row" style={{ gap: 20, flexWrap: 'wrap', marginTop: 14 }}>
-          <span className="small"><span className="muted">Já pago aos motoristas</span> <b>{brl(jaPago)}</b></span>
+          <span className="small"><span className="muted">Já pago</span> <b>{brl(jaPago)}</b></span>
           <span className="small"><span className="muted">A pagar</span> <b className={aPagar ? 'warn' : ''}>{brl(aPagar)}</b>{aPagar > 0 && <> · <button className="btn sm" onClick={() => ir('comissao')}>Ver comissões</button></>}</span>
           {semTarifa && <span className="small warn">Falta a tarifa de alguma empresa. <button className="btn sm" onClick={() => ir('ajustes')}>Abrir Ajustes</button></span>}
         </div>
@@ -83,7 +96,7 @@ export default function Painel({ ir }) {
       {erros.length > 0 && (
         <div className="card" role="alert" style={{ borderColor: 'var(--bad, #d9463a)' }}>
           <h2 style={{ marginBottom: 8 }}>Números que não batem</h2>
-          <div className="list">{erros.map((e, i) => <div className="item" key={i}><span><b className="down">{e.empresa}</b> · {e.texto}</span></div>)}</div>
+          <div className="list">{erros.filter((e) => !mot || e.tipo !== 'mais_que_saiu' || e.motoristaId === mot).map((e, i) => <div className="item" key={i}><span><b className="down">{e.empresa}</b> · {e.texto}</span></div>)}</div>
           <p className="small muted" style={{ marginTop: 8 }}>Confira na Contagem se o motorista lançou certo. O que passa do que entrou, do que saiu ou do que a empresa informa aparece aqui.</p>
         </div>
       )}
@@ -103,27 +116,27 @@ export default function Painel({ ir }) {
               ) : (
                 <>
                   <div style={{ margin: '14px 0 8px' }}>
-                    <span className="small muted">Falta entregar</span><br />
+                    <span className="small muted">Falta entregar (saldo do cliente)</span><br />
                     <b className={c.falta ? 'warn' : 'up'} style={enorme}>{num(c.falta)}</b> <span className="muted">de {num(c.entrou)}</span>
                   </div>
                   <div style={{ height: 10, borderRadius: 6, background: 'var(--line)', overflow: 'hidden' }} role="progressbar" aria-valuenow={p} aria-valuemin={0} aria-valuemax={100} aria-label={`${e.nome}: ${p}% concluído`}>
                     <div style={{ width: `${p}%`, height: '100%', background: p >= 100 ? 'var(--up, #2e9e5b)' : 'var(--ac)', transition: 'width 0.4s' }} />
                   </div>
-                  <p className="small muted" style={{ margin: '6px 0 14px' }}>{pct(p / 100)} concluído</p>
+                  <p className="small muted" style={{ margin: '6px 0 14px' }}>{pct(p / 100)} concluído · enviou {num(c.entrou)} · entregues {num(c.entregues)}{c.encerrados ? ` · devolvidos ${num(c.encerrados)}` : ''}</p>
                 </>
               )}
               <div className="list">
-                <div className="item"><span>Entregues</span><b className="up">{num(c.entregues)}</b></div>
-                {c.encerrados > 0 && <div className="item"><span>Devolvidos / baixa por avaria</span><b>{num(c.encerrados)}</b></div>}
+                <div className="item"><span>Entregues no período{motorista ? ` (${motorista.nome})` : ''}</span><b className="up">{num(c.entreguesQ)}</b></div>
+                {c.saiuQ > 0 && <div className="item"><span>Saíram no período</span><b>{num(c.saiuQ)}</b></div>}
                 {c.entrou > 0 && (
-                  <div className="item"><span>Onde está o que falta</span><span className="small" style={{ textAlign: 'right' }}>
+                  <div className="item"><span>{motorista ? `Hoje com ${motorista.nome}` : 'Onde está o que falta'}</span><span className="small" style={{ textAlign: 'right' }}>
                     {c.rota.map((r) => <span key={r.motoristaId} style={{ marginLeft: 8 }}><b>{num(r.n)}</b> com {r.nome}</span>)}
-                    {c.naBase > 0 && <span style={{ marginLeft: 8 }}><b>{num(c.naBase)}</b> na base</span>}
-                    {!c.rota.length && !c.naBase && <span className="up">tudo entregue</span>}
+                    {!motorista && c.naBase > 0 && <span style={{ marginLeft: 8 }}><b>{num(c.naBase)}</b> na base</span>}
+                    {!c.rota.length && (motorista || !c.naBase) && <span className={motorista ? 'muted' : 'up'}>{motorista ? 'nada com ele hoje' : 'tudo entregue'}</span>}
                   </span></div>
                 )}
-                <div className="item"><span>Recebe na quinzena</span><b>{e.tarifa > 0 ? brl(c.recebe) : <span className="warn small">sem tarifa</span>}</b></div>
-                <div className="item"><span>Paga aos motoristas</span><b>− {brl(c.paga)}</b></div>
+                <div className="item"><span>Recebe no período</span><b>{e.tarifa > 0 ? brl(c.recebe) : <span className="warn small">sem tarifa</span>}</b></div>
+                <div className="item"><span>Paga {motorista ? `a ${motorista.nome}` : 'aos motoristas'}</span><b>− {brl(c.paga)}</b></div>
                 <div className="item"><span>Fica</span><b className={c.fica < 0 ? 'down' : 'up'}>{brl(c.fica)}</b></div>
               </div>
               {c.erros.length > 0 && <p className="down small" style={{ marginTop: 10 }}>⚠ {c.erros.length} número(s) não batem. Veja o alerta acima.</p>}

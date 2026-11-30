@@ -64,6 +64,7 @@ function LinhaMot({ m, e, x, r, d }) {
       <div className="row between" style={{ gap: 10, flexWrap: 'wrap' }}>
         <b>{m.nome}</b>
         <div className="row" style={{ gap: 14 }}>
+          {(saiu != null || x?.manual != null || x?.ocorrencias?.length) && <button className="btn sm danger" onClick={() => { if (window.confirm(`Limpar o lançamento de ${m.nome} em ${e.nome} neste dia (saiu, entregues e ocorrências)?`)) act.limparLancamentos(d, { empresaId: e.id, motoristaId: m.id }); }} aria-label="Limpar lançamento" title="Limpar este lançamento"><Icon n="x" size={14} /></button>}
           <label className="small row" style={{ gap: 6 }}>Saiu <Cel r={r} c={0} valor={saiu} rotulo={`Saiu: ${m.nome}, ${e.nome}`} onSave={(n) => salvar({ saiu: n })} /></label>
           <label className="small row" style={{ gap: 6 }}>Entregues <Cel r={r} c={1} valor={x?.manual} rotulo={`Entregues: ${m.nome}, ${e.nome}`} onSave={(n) => salvar({ qtd: n })} /></label>
         </div>
@@ -242,7 +243,10 @@ export default function Contagem({ ir }) {
               <div className="card" key={e.id}>
                 <div className="row between" style={{ gap: 8, flexWrap: 'wrap' }}>
                   <h2 style={{ margin: 0 }}>{e.nome}</h2>
-                  <button className="btn sm" onClick={() => setEntrada({ aberto: true, empresaId: e.id })}><Icon n="plus" size={14} /> Entrada</button>
+                  <div className="row" style={{ gap: 6 }}>
+                    {porDia && doCli.length > 0 && <button className="btn sm danger" onClick={() => { if (window.confirm(`Limpar tudo de ${e.nome} em ${dataBR(d)}${fMot ? ` (só ${nomeM(fMot)})` : ''}? São ${doCli.length} lançamento(s). Não tem como desfazer.`)) act.limparLancamentos(d, { empresaId: e.id, motoristaId: fMot }); }} title="Apagar os lançamentos deste cliente neste dia">Limpar o dia</button>}
+                    <button className="btn sm" onClick={() => setEntrada({ aberto: true, empresaId: e.id })}><Icon n="plus" size={14} /> Entrada</button>
+                  </div>
                 </div>
                 <p style={{ margin: '10px 0 4px' }}>{info.entradas.length ? <span style={{ textTransform: 'uppercase', fontSize: 13 }}>{resumoCli(info)}</span> : <span className="muted small">Nenhuma entrada lançada. Use <b>Entrada</b> para informar quanto o cliente enviou.</span>}</p>
                 <p className="small" style={{ margin: '4px 0 6px' }}><span className="muted">{porDia ? (fMot ? `Com ${nomeM(fMot)} neste dia:` : 'Neste dia:') : `Quinzena${fMot ? ` com ${nomeM(fMot)}` : ''}:`}</span> saiu <b>{num(sai)}</b> · entregues <b className="up">{num(eg)}</b> · {bs ? <b className="warn">{num(bs)} voltaram</b> : <span className="up">nada voltou</span>}</p>

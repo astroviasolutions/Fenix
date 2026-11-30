@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { dataBR, STATUS } from '../lib.js';
 import { act, useStore } from '../store.js';
-import { Chips, Modal, Vazio } from '../ui.jsx';
+import { Chips, Icon, Modal, Vazio } from '../ui.jsx';
 import BaixaLote from './BaixaLote.jsx';
 
 const tom = (s) => (s === 'entregue' ? 'ok' : s === 'pendente' ? '' : 'bad');
@@ -49,6 +49,7 @@ export default function Entregas() {
           <div className="card dest" style={{ padding: 14, marginBottom: 10 }}>
             <p className="k-l">{marc.size} parada(s) marcada(s) · {S.paradas.filter((p) => marc.has(p.id)).reduce((t, p) => t + p.pacotes.length, 0)} pacotes — marcar como:</p>
             <div className="chips" style={{ marginTop: 6 }}>{Object.entries(STATUS).map(([k, r]) => <button key={k} className="chip" onClick={() => { act.baixarLote([...marc].map((id) => ({ id, status: k }))); setMarc(new Set()); }}>{r}</button>)}</div>
+            <div className="row" style={{ marginTop: 10 }}><button className="btn sm danger" onClick={() => { if (window.confirm(`Excluir ${marc.size} parada(s) marcada(s)? Não tem como desfazer.`)) { act.excluirParadas([...marc]); setMarc(new Set()); } }}><Icon n="x" size={14} /> Excluir as {marc.size} marcadas</button></div>
           </div>
         )}
         {!lista.length ? <p className="muted">Nenhuma parada com esse filtro.</p> : (
@@ -75,7 +76,7 @@ export default function Entregas() {
             <label className="f">Motorista<select className="sel" value={parada.motoristaId || ''} onChange={(e) => act.upd('paradas', parada.id, { motoristaId: e.target.value || null })}><option value="">Sem motorista</option>{S.motoristas.map((m) => <option key={m.id} value={m.id}>{m.nome}</option>)}</select></label>
             <div><p className="k-l">Situação</p><Chips valor={parada.status} onChange={(v) => (v === 'pendente' ? act.desfazer(parada.id) : act.baixar(parada.id, v, parada.gps))} opcoes={Object.entries(STATUS)} /></div>
             {parada.baixaEm && <p className="small muted">Baixa em {dataBR(parada.baixaEm)} {parada.baixaEm.slice(11, 16)}{parada.gps && <> · <a href={`https://www.google.com/maps?q=${parada.gps.lat},${parada.gps.lng}`} target="_blank" rel="noreferrer">ver posição</a></>}</p>}
-            <div className="row"><button className="btn" onClick={() => setSel(null)}>Fechar</button></div>
+            <div className="row"><button className="btn" onClick={() => setSel(null)}>Fechar</button><button className="btn danger" onClick={() => { if (window.confirm('Excluir esta parada? Não tem como desfazer.')) { act.excluirParadas([parada.id]); setSel(null); } }}>Excluir parada</button></div>
           </div>
         )}
       </Modal>

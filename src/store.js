@@ -146,6 +146,18 @@ export const act = {
     act.upd('paradas', p.id, { motoristaId: motoristaId || p.motoristaId, bipados: bip, bipadoEm: Object.keys(bip).length === p.pacotes.length ? new Date().toISOString() : p.bipadoEm || null });
     return { ok: true, parada: p, completa: Object.keys(bip).length === p.pacotes.length };
   },
+  /* exclusão em lote (uma confirmação só): romaneios com as paradas deles; paradas soltas */
+  excluirRomaneios: (ids) => setState((s) => { const x = new Set(ids); return { ...s, romaneios: s.romaneios.filter((r) => !x.has(r.id)), paradas: s.paradas.filter((p) => !x.has(p.romaneioId)) }; }),
+  excluirParadas: (ids) => setState((s) => { const x = new Set(ids); return { ...s, paradas: s.paradas.filter((p) => !x.has(p.id)) }; }),
+  /* apaga os lançamentos (saiu, entregues, ocorrências) de um dia; filtros opcionais por cliente e motorista.
+     Reentregas que tinham sido somadas em outro dia são desfeitas, para não sobrar carga fantasma. */
+  limparLancamentos: (data, { empresaId = '', motoristaId = '' } = {}) => setState((s) => {
+    const alvo = s.contagens.filter((c) => c.data === data && (!empresaId || c.empresaId === empresaId) && (!motoristaId || c.motoristaId === motoristaId));
+    let t = s;
+    for (const c of alvo) for (const o of c.ocorrencias || []) if (o.status === 'reentrega' && o.destino) t = mexerContagem(t, o.destino, c.motoristaId, c.empresaId, (r) => ({ ...r, saiu: Math.max(0, (r.saiu || 0) - o.qtd) || null }));
+    const ids = new Set(alvo.map((c) => `${c.motoristaId}|${c.empresaId}`));
+    return { ...t, contagens: t.contagens.filter((c) => !(c.data === data && ids.has(`${c.motoristaId}|${c.empresaId}`))) };
+  }),
   excluirRomaneio: (id) => setState((s) => ({ ...s, romaneios: s.romaneios.filter((r) => r.id !== id), paradas: s.paradas.filter((p) => p.romaneioId !== id) })),
   distribuir: (cidade, motoristaId) => setState((s) => ({
     ...s, paradas: s.paradas.map((p) => (!p.motoristaId && (p.cidade || 'Sem cidade') === cidade && p.status === 'pendente' ? { ...p, motoristaId } : p)),

@@ -147,6 +147,7 @@ export default function Romaneio() {
     setM({ ...m, codigo: '', endereco: '', cliente: '' }); setOk('Parada lançada.'); setTimeout(() => setOk(''), 2500);
   };
 
+  const [selR, setSelR] = useState(new Set());
   const romaneios = useMemo(() => [...S.romaneios].sort((a, b) => b.data.localeCompare(a.data)), [S.romaneios]);
 
   return (
@@ -294,11 +295,21 @@ export default function Romaneio() {
 
       <div className="card">
         <h2>Cargas importadas</h2>
+        {romaneios.length > 0 && (
+          <div className="row" style={{ gap: 10, flexWrap: 'wrap', marginBottom: 10, alignItems: 'center' }}>
+            <button className="btn sm" onClick={() => setSelR(new Set(romaneios.slice(0, 300).map((r) => r.id)))}>Selecionar todas</button>
+            <button className="btn sm" onClick={() => setSelR(new Set(romaneios.filter((r) => r.finalizado).map((r) => r.id)))}>Selecionar finalizadas</button>
+            {selR.size > 0 && <>
+              <button className="btn sm" onClick={() => setSelR(new Set())}>Limpar seleção ({selR.size})</button>
+              <button className="btn sm danger" onClick={() => { if (window.confirm(`Excluir ${selR.size} carga(s) e todas as paradas delas? Não tem como desfazer.`)) { act.excluirRomaneios([...selR]); setSelR(new Set()); } }}>Excluir {selR.size} selecionada(s)</button>
+            </>}
+          </div>
+        )}
         {!romaneios.length ? <Vazio titulo="Nenhuma carga" texto="Importe o primeiro romaneio para começar." /> : (
-          <div className="tbl-wrap"><table className="tbl"><thead><tr><th>Data</th><th>Parceiro</th><th>Arquivo</th><th className="r">Paradas</th><th className="r">Pacotes</th><th>Situação</th><th /></tr></thead><tbody>
-            {romaneios.slice(0, 60).map((r) => {
+          <div className="tbl-wrap"><table className="tbl"><thead><tr><th /><th>Data</th><th>Parceiro</th><th>Arquivo</th><th className="r">Paradas</th><th className="r">Pacotes</th><th>Situação</th><th /></tr></thead><tbody>
+            {romaneios.slice(0, 300).map((r) => {
               const ps = S.paradas.filter((p) => p.romaneioId === r.id);
-              return (<tr key={r.id}><td>{dataBR(r.data)}</td><td>{S.empresas.find((e) => e.id === r.empresaId)?.nome || '—'}</td><td className="muted small">{r.arquivo}</td><td className="r">{ps.length}</td><td className="r">{ps.reduce((t, p) => t + p.pacotes.length, 0)}</td>
+              return (<tr key={r.id}><td><input type="checkbox" style={{ width: 18, height: 18, accentColor: 'var(--ac)' }} checked={selR.has(r.id)} onChange={() => setSelR((m) => { const n = new Set(m); n.has(r.id) ? n.delete(r.id) : n.add(r.id); return n; })} aria-label="Selecionar carga" /></td><td>{dataBR(r.data)}</td><td>{S.empresas.find((e) => e.id === r.empresaId)?.nome || '—'}</td><td className="muted small">{r.arquivo}</td><td className="r">{ps.length}</td><td className="r">{ps.reduce((t, p) => t + p.pacotes.length, 0)}</td>
                 <td><button className="chip" onClick={() => (r.finalizado ? act.upd('romaneios', r.id, { finalizado: false }) : (setFinSt('entregue'), setFin(r.id)))} title={r.finalizado ? 'Reabrir' : 'Finalizar'}>{r.finalizado ? 'Finalizado' : `Em andamento · ${ps.filter((p) => p.status === 'pendente').length} pendente(s)`}</button></td>
                 <td className="r"><button className="btn sm danger" onClick={() => window.confirm('Excluir esta carga e todas as paradas dela?') && act.excluirRomaneio(r.id)}>Excluir</button></td></tr>);
             })}
