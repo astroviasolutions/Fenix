@@ -30,6 +30,7 @@ const NAV = [
 ];
 const K_SESSAO = 'fenix_sessao';
 const K_ABA = 'fenix_aba';
+const K_MENU = 'fenix_menu';
 
 export default function App() {
   const [tema, alternar] = useTema();
@@ -53,6 +54,8 @@ export default function App() {
     iniciarNuvem(sessao.papel).then(() => vivo && setPronto(true)).catch((e) => vivo && setErroNuvem(e.message || 'Não foi possível carregar os dados.'));
     return () => { vivo = false; };
   }, [sessao]);
+  const [menuAberto, setMenuAberto] = useState(() => { try { return localStorage.getItem(K_MENU) === '1'; } catch { return false; } });
+  useEffect(() => { try { localStorage.setItem(K_MENU, menuAberto ? '1' : '0'); } catch { /* sem storage */ } }, [menuAberto]);
   useEffect(() => { try { localStorage.setItem(K_ABA, aba); } catch { /* sem storage */ } }, [aba]);
 
   /* brilho que segue o mouse nos cartões */
@@ -100,17 +103,20 @@ export default function App() {
   const [, titulo, sub, , Tela] = NAV.find((n) => n[0] === aba) || NAV[0];
   return (
     <>
-      <nav className="rail" aria-label="Menu principal">
+      <nav className={`rail${menuAberto ? ' open' : ''}`} aria-label="Menu principal">
         <img className="logo" src={logoRedonda(tema)} alt="Fenix Logística" />
+        <button className="toggle" onClick={() => setMenuAberto((v) => !v)} title={menuAberto ? 'Recolher legendas' : 'Mostrar legendas'} aria-label={menuAberto ? 'Recolher legendas do menu' : 'Mostrar legendas do menu'} aria-expanded={menuAberto}>
+          <Icon n="menu" /><span className="lbl">Recolher</span>
+        </button>
         {NAV.map(([id, nome, , icone]) => (
           <button key={id} className={aba === id ? 'on' : ''} onClick={() => setAba(id)} title={nome} aria-label={nome} aria-current={aba === id ? 'page' : undefined}>
-            <Icon n={icone} />
+            <Icon n={icone} /><span className="lbl">{nome}</span>
           </button>
         ))}
         <span className="sp" />
-        <button onClick={saiu} title="Sair" aria-label="Sair"><Icon n="logout" /></button>
+        <button onClick={saiu} title="Sair" aria-label="Sair"><Icon n="logout" /><span className="lbl">Sair</span></button>
       </nav>
-      <main className="main">
+      <main className={`main${menuAberto ? ' menu-aberto' : ''}`}>
         {Aviso}
         {S.demo && <div className="demo-strip">DADOS FICTÍCIOS DE DEMONSTRAÇÃO · NADA AQUI É OPERAÇÃO REAL</div>}
         <header className="head">
