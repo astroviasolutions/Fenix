@@ -5,6 +5,26 @@ import { acertoQuinzena, agregarPacotes, brl, dataBR, norm, num, quinzena, uid }
 import { act, getState, useStore } from '../store.js';
 import { Icon, Modal } from '../ui.jsx';
 
+/* quanto do que vai entrar já existe no sistema (para avisar antes de sobrescrever) */
+function impacto(contagens, itens) {
+  const atual = new Map(contagens.map((c) => [`${c.data}|${c.motoristaId}|${c.empresaId}`, c.qtd]));
+  let novos = 0, iguais = 0, trocam = 0;
+  for (const i of itens) {
+    const k = `${i.data}|${i.motoristaId}|${i.empresaId}`;
+    if (!atual.has(k)) novos++; else if (atual.get(k) === Math.round(i.qtd)) iguais++; else trocam++;
+  }
+  return { novos, iguais, trocam };
+}
+function AvisoImpacto({ im }) {
+  return (
+    <div className="card" role="alert" style={{ padding: 14 }}>
+      <p><b>Confirme antes de aplicar.</b> Não há botão de desfazer.</p>
+      <p className="small">{im.novos} valor(es) novo(s) · {im.iguais} já igual(is) (sem mudança)</p>
+      {im.trocam > 0 ? <p className="warn small"><b>{im.trocam}</b> valor(es) já lançado(s) serão <b>substituídos</b> pelo da planilha, inclusive lançamentos feitos à mão.</p> : <p className="small muted">Nenhum valor existente será substituído.</p>}
+    </div>
+  );
+}
+
 /* Colar do Excel: o que ele faz hoje (copiar de uma planilha e colar), com o sistema entendendo cabeçalhos e datas. */
 function Colar({ aberto, fechar, q, motId }) {
   const S = useStore();
@@ -12,7 +32,11 @@ function Colar({ aberto, fechar, q, motId }) {
   const [mot, setMot] = useState(motId || '');
   const m = mot || motId || S.motoristas[0]?.id;
   const r = useMemo(() => (txt.trim() ? lerBlocoColado(matrizDoTexto(txt), S.empresas, q) : null), [txt, S.empresas, q]);
-  const aplicar = () => { act.contarLote(r.itens.map((i) => ({ ...i, motoristaId: m }))); setTxt(''); fechar(); };
+  const [ok, setOk] = useState(false);
+  const itensM = useMemo(() => (r ? r.itens.map((i) => ({ ...i, motoristaId: m })) : []), [r, m]);
+  const im = useMemo(() => impacto(S.contagens, itensM), [S.contagens, itensM]);
+  useEffect(() => { setOk(false); }, [txt, m]);
+  const aplicar = () => { act.contarLote(itensM); setTxt(''); setOk(false); fechar(); };
   return (
     <Modal aberto={aberto} fechar={fechar} titulo="Colar do Excel">
       <div className="stack">
@@ -22,7 +46,8 @@ function Colar({ aberto, fechar, q, motId }) {
         {r && (
           <p className={r.itens.length ? '' : 'down'}>{r.itens.length ? <><b>{r.itens.length}</b> valor(es) reconhecido(s), {num(r.itens.reduce((t, i) => t + i.qtd, 0))} pacotes. {r.cabecalho ? 'Cabeçalho reconhecido.' : 'Sem cabeçalho: colunas na ordem dos parceiros.'}{r.semParceiro > 0 && <span className="warn"> {r.semParceiro} coluna(s) com nome de parceiro não cadastrado foram ignoradas.</span>}</> : 'Não reconheci números neste texto.'}</p>
         )}
-        <div className="row"><button className="btn ac" disabled={!r?.itens.length} onClick={aplicar}><Icon n="check" size={18} /> Aplicar</button><button className="btn" onClick={fechar}>Cancelar</button></div>
+        {ok && r?.itens.length > 0 && <AvisoImpacto im={im} />}
+        <div className="row"><button className="btn ac" disabled={!r?.itens.length} onClick={ok ? aplicar : () => setOk(true)}><Icon n="check" size={18} /> {ok ? 'Confirmar e aplicar' : 'Aplicar'}</button><button className="btn" onClick={ok ? () => setOk(false) : fechar}>{ok ? 'Voltar' : 'Cancelar'}</button></div>
       </div>
     </Modal>
   );
@@ -37,11 +62,12 @@ export function ImportarPlanilha({ aberto, fechar, arquivoInicial }) {
   const [erro, setErro] = useState('');
   const [feito, setFeito] = useState(null);
   const [busy, setBusy] = useState(false);
+  const [confirma, setConfirma] = useState(null);
   const inp = useRef(null);
   const ultimo = useRef(null);
 
   async function receber(f) {
-    setErro(''); setRes(null); setAbas(null); setFeito(null);
+    setErro(''); setRes(null); setAbas(null); setFeito(null); setConfirma(null);
     if (!f) return;
     setBusy(true);
     try {
@@ -57,6 +83,15 @@ export function ImportarPlanilha({ aberto, fechar, arquivoInicial }) {
   const achaEmp = (est, nome, extra = []) => { const k = norm(nome); return est.empresas.find((e) => norm(e.nome) === k || extra.some((x) => norm(e.nome).includes(x))); };
   const garanteEmp = (nome, extra = []) => achaEmp(getState(), nome, extra)?.id || act.add('empresas', { nome, tarifa: 0, prazoDias: 1 });
 
+  function pedirControle() {
+    const usar = abas.filter((a) => a.usar);
+    const est = getState();
+    const mot = new Map(est.motoristas.map((m) => [norm(m.nome), m.id])), emp = new Map(est.empresas.map((e) => [norm(e.nome), e.id]));
+    const itens = usar.flatMap((a) => a.lancamentos.map((l) => ({ data: l.data, motoristaId: mot.get(norm(a.nome)) || `novo:${a.nome}`, empresaId: emp.get(norm(l.parceiro)) || `novo:${l.parceiro}`, qtd: l.qtd })));
+    const novosMot = usar.filter((a) => !mot.has(norm(a.nome))).map((a) => a.nome);
+    const novosEmp = [...new Set(usar.flatMap((a) => a.lancamentos.map((l) => l.parceiro)).filter((n) => !emp.has(norm(n))))];
+    setConfirma({ tipo: 'controle', im: impacto(est.contagens, itens), novosMot, novosEmp, n: usar.length, pacotes: itens.reduce((t, i) => t + i.qtd, 0) });
+  }
   function importarControle() {
     const usar = abas.filter((a) => a.usar);
     const emp = new Map(getState().empresas.map((e) => [norm(e.nome), e.id]));
@@ -71,11 +106,12 @@ export function ImportarPlanilha({ aberto, fechar, arquivoInicial }) {
       ids[a.nome] = mid;
       for (const l of a.lancamentos) itens.push({ data: l.data, motoristaId: mid, empresaId: ensureEmp(l.parceiro), qtd: l.qtd });
     }
-    act.contarLote(itens);
+    act.contarLote(itens); setConfirma(null);
     setFeito({ tipo: 'controle', abas: usar, ids, total: itens.reduce((t, i) => t + i.qtd, 0) });
   }
 
   function importarTotal() {
+    setConfirma(null);
     const idT = garanteEmp('Total', ['total']), idC = garanteEmp('Cartão', ['cartao']);
     if (res.tarifa) act.upd('empresas', idT, { tarifa: Math.round(res.tarifa * 100) });
     if (res.tarifaCartao) act.upd('empresas', idC, { tarifa: Math.round(res.tarifaCartao * 100) });
@@ -84,6 +120,7 @@ export function ImportarPlanilha({ aberto, fechar, arquivoInicial }) {
   }
 
   function importarFenix() {
+    setConfirma(null);
     const atuais = getState().ajustes.fixas || [];
     const nomes = new Set(res.fixas.map((f) => norm(f.nome)));
     const fixas = [...atuais.filter((f) => !nomes.has(norm(f.nome))), ...res.fixas.map((f) => ({ id: atuais.find((a) => norm(a.nome) === norm(f.nome))?.id || uid(), nome: f.nome.replace(/\s+/g, ' '), valor: f.valor }))];
@@ -106,12 +143,12 @@ export function ImportarPlanilha({ aberto, fechar, arquivoInicial }) {
     });
   }, [feito, S]);
 
-  const sair = () => { fechar(); setRes(null); setAbas(null); setFeito(null); setErro(''); ultimo.current = null; };
+  const sair = () => { fechar(); setConfirma(null); setRes(null); setAbas(null); setFeito(null); setErro(''); ultimo.current = null; };
 
   return (
     <Modal aberto={aberto} fechar={sair} titulo="Importar planilha do cliente">
       <div className="stack">
-        {!res && !feito && (
+        {!res && !feito && !confirma && (
           <>
             <p className="muted small">Traga qualquer planilha dele: a de <b>controle do mês</b> (ex.: NOV_2026.xlsx, uma aba por motorista), a <b>TOTAL_2026</b> (QTD. e CARTÃO) ou a <b>FENIX_2026</b> (fixas e imposto). O sistema reconhece qual é, puxa o que precisa e confere se bate.</p>
             <div className="drop" role="button" tabIndex={0} aria-busy={busy} onClick={() => inp.current.click()} onKeyDown={(e) => e.key === 'Enter' && inp.current.click()}>
@@ -122,7 +159,7 @@ export function ImportarPlanilha({ aberto, fechar, arquivoInicial }) {
         )}
         {erro && <p className="down" role="alert">{erro}</p>}
 
-        {res?.tipo === 'controle' && abas && !feito && (
+        {res?.tipo === 'controle' && abas && !feito && !confirma && (
           <>
             <p><b>Planilha de controle</b> · {abas.length} aba(s) de motorista</p>
             <div className="tbl-wrap"><table className="tbl"><thead><tr><th /><th>Aba</th><th className="r">Lançamentos</th><th className="r">Pacotes</th><th className="r">Valor/pacote</th></tr></thead><tbody>
@@ -133,11 +170,11 @@ export function ImportarPlanilha({ aberto, fechar, arquivoInicial }) {
               ))}
             </tbody></table></div>
             <p className="small muted">Motoristas e parceiros que ainda não existem serão cadastrados. Valor diferente por coluna (ex.: cartão a R$ 1,20) é guardado.</p>
-            <div className="row"><button className="btn ac" disabled={!abas.some((a) => a.usar)} onClick={importarControle}><Icon n="check" size={18} /> Importar e conferir</button><button className="btn" onClick={() => { setRes(null); setAbas(null); }}>Voltar</button></div>
+            <div className="row"><button className="btn ac" disabled={!abas.some((a) => a.usar)} onClick={pedirControle}><Icon n="check" size={18} /> Revisar e importar</button><button className="btn" onClick={() => { setRes(null); setAbas(null); }}>Voltar</button></div>
           </>
         )}
 
-        {res?.tipo === 'total' && !feito && (
+        {res?.tipo === 'total' && !feito && !confirma && (
           <>
             <p><b>Planilha da Total</b> · contagem informada por quinzena</p>
             <p className="small">Tarifa: <b>{res.tarifa ? brl(Math.round(res.tarifa * 100)) : '—'}</b> por pacote · <b>{res.tarifaCartao ? brl(Math.round(res.tarifaCartao * 100)) : '—'}</b> por cartão</p>
@@ -145,17 +182,36 @@ export function ImportarPlanilha({ aberto, fechar, arquivoInicial }) {
               {res.informado.map((x) => <tr key={x.ini}><td>{dataBR(x.ini)}</td><td>{x.mes}</td><td className="r">{num(x.qtd)}</td><td className="r">{num(x.cartao)}</td></tr>)}
             </tbody></table></div>
             <p className="small muted">Isso vira o “informado pelo parceiro” na Conferência (Resultado) e ajusta o “recebe por pacote” de Total e Cartão.</p>
-            <div className="row"><button className="btn ac" onClick={importarTotal}><Icon n="check" size={18} /> Importar</button><button className="btn" onClick={() => setRes(null)}>Voltar</button></div>
+            <div className="row"><button className="btn ac" onClick={() => setConfirma({ tipo: 'total' })}><Icon n="check" size={18} /> Importar</button><button className="btn" onClick={() => setRes(null)}>Voltar</button></div>
           </>
         )}
 
-        {res?.tipo === 'fenix' && !feito && (
+        {res?.tipo === 'fenix' && !feito && !confirma && (
           <>
             <p><b>Planilha FENIX</b> · despesas fixas (aba {res.mes}) e imposto</p>
             <div className="list">{res.fixas.map((f) => <div className="item" key={f.nome} style={{ padding: '6px 2px' }}><span>{f.nome}</span><b>{brl(f.valor)}</b></div>)}</div>
             <p className="small">Imposto sobre as entradas: <b>{res.impostoPct != null ? `${(res.impostoPct * 100).toLocaleString('pt-BR')}%` : 'não encontrado'}</b></p>
-            <div className="row"><button className="btn ac" disabled={!res.fixas.length && res.impostoPct == null} onClick={importarFenix}><Icon n="check" size={18} /> Importar</button><button className="btn" onClick={() => setRes(null)}>Voltar</button></div>
+            <div className="row"><button className="btn ac" disabled={!res.fixas.length && res.impostoPct == null} onClick={() => setConfirma({ tipo: 'fenix' })}><Icon n="check" size={18} /> Importar</button><button className="btn" onClick={() => setRes(null)}>Voltar</button></div>
           </>
+        )}
+
+        {confirma && !feito && (
+          <div className="stack" role="alert">
+            <p><b>Confirmar importação?</b></p>
+            {confirma.tipo === 'controle' && (
+              <>
+                <p className="small">{confirma.n} aba(s) de motorista · {num(confirma.pacotes)} pacotes.</p>
+                {(confirma.novosMot.length > 0 || confirma.novosEmp.length > 0) && <p className="small warn">Serão cadastrados{confirma.novosMot.length ? <> motorista(s): <b>{confirma.novosMot.join(', ')}</b></> : null}{confirma.novosMot.length && confirma.novosEmp.length ? ' e' : ''}{confirma.novosEmp.length ? <> parceiro(s): <b>{confirma.novosEmp.join(', ')}</b> (tarifa R$ 0,00 até você ajustar)</> : null}.</p>}
+                <AvisoImpacto im={confirma.im} />
+              </>
+            )}
+            {confirma.tipo === 'total' && <p className="small">Vai <b>substituir</b> o “informado pelo parceiro” das quinzenas listadas e a tarifa de Total e Cartão. Não há botão de desfazer.</p>}
+            {confirma.tipo === 'fenix' && <p className="small">Vai <b>substituir</b> as despesas fixas de mesmo nome, incluir as novas e atualizar o imposto, se a planilha trouxer. Não há botão de desfazer.</p>}
+            <div className="row">
+              <button className="btn ac" onClick={confirma.tipo === 'controle' ? importarControle : confirma.tipo === 'total' ? importarTotal : importarFenix}><Icon n="check" size={18} /> Confirmar e importar</button>
+              <button className="btn" onClick={() => setConfirma(null)}>Voltar</button>
+            </div>
+          </div>
         )}
 
         {feito?.tipo === 'controle' && conf && (
