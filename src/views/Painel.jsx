@@ -19,7 +19,7 @@ export default function Painel({ ir }) {
   const A = useMemo(() => metricas(S, { ...P.ant, ...f }), [S, P, emp, mot]);
   const dias14 = useMemo(() => metricas(S, { ini: addDias(h, -13), fim: h, ...f }).porDia, [S, emp, mot]);
   const abertas = useMemo(() => comissoesAbertas(S), [S]);
-  const semMotorista = useMemo(() => S.paradas.filter((p) => !p.motoristaId && p.status === 'pendente').length, [S.paradas]);
+  const semMotorista = useMemo(() => !S.ajustes.usaCargas ? 0 : S.paradas.filter((p) => !p.motoristaId && p.status === 'pendente').length, [S.paradas]);
 
   if (!S.romaneios.length && !(S.contagens || []).length) {
     return <div className="card"><Vazio titulo="Nada por aqui ainda" texto="Lance a primeira contagem para o painel ganhar vida, ou carregue os dados fictícios em Ajustes.">

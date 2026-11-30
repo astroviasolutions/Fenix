@@ -94,6 +94,12 @@ export default function Ajustes() {
       </div>
 
       <div className="card">
+        <h2>Módulo de cargas e bipagem</h2>
+        <p className="sub">Desligado por padrão: hoje tudo é lançado à mão na Contagem. Ligue quando quiser subir romaneios dos parceiros (PDF ou Excel), ter as entregas por endereço e a baixa pelo celular do motorista. Isso liga as abas Cargas, Entregas, Motorista e Rastreador.</p>
+        <label className="row" style={{ gap: 10 }}><input type="checkbox" checked={!!S.ajustes.usaCargas} onChange={(e) => act.ajustes({ usaCargas: e.target.checked })} /> <b>Usar cargas e bipagem</b></label>
+      </div>
+
+      <div className="card">
         <h2>Valores e prazos</h2>
         <label className="f" style={{ maxWidth: 320, marginBottom: 14 }}>Contagem automática de pacotes
           <select className="sel" value={S.ajustes.contarPor || 'entregue'} onChange={(ev) => act.ajustes({ contarPor: ev.target.value })}><option value="entregue">Só os entregues (baixados)</option><option value="carga">Toda a carga distribuída ao motorista</option></select></label>

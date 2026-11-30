@@ -23,12 +23,13 @@ const NAV = [
   ['resultado', 'Resultado', 'Entradas, saídas e sobra de cada quinzena', 'chart', Resultado],
   ['caixa', 'Caixa', 'Entradas, saídas e previsão', 'wallet', Caixa],
   ['ajustes', 'Ajustes', 'Motoristas, parceiros, fixas e impostos', 'sliders', Ajustes],
-  /* opcionais: só para quem sobe romaneios e usa a bipagem no celular */
-  ['romaneio', 'Cargas (opcional)', 'Opcional: suba o romaneio do parceiro (PDF ou Excel) para ter endereços e entregas por parada', 'upload', Romaneio],
-  ['entregas', 'Entregas (opcional)', 'Opcional: todas as paradas das cargas importadas e o que já foi baixado', 'box', Entregas],
-  ['motorista', 'Motorista (opcional)', 'Opcional: como o motorista vê e dá baixa no celular', 'truck', Motorista],
-  ['rastreador', 'Rastreador (opcional)', 'Veículos e integração com rastreamento', 'pin', Rastreador],
+  /* módulo de cargas: desligado por padrão (Ajustes) */
+  ['romaneio', 'Cargas', 'Suba o romaneio do parceiro (PDF ou Excel) para ter endereços e entregas por parada', 'upload', Romaneio],
+  ['entregas', 'Entregas', 'Todas as paradas das cargas importadas e o que já foi baixado', 'box', Entregas],
+  ['motorista', 'Motorista', 'Como o motorista vê e dá baixa no celular', 'truck', Motorista],
+  ['rastreador', 'Rastreador', 'Veículos e integração com rastreamento', 'pin', Rastreador],
 ];
+const OPCIONAIS = new Set(['romaneio', 'entregas', 'motorista', 'rastreador']);   // só aparecem com o módulo de cargas ligado em Ajustes
 const K_SESSAO = 'fenix_sessao';
 const K_ABA = 'fenix_aba';
 const K_MENU = 'fenix_menu';
@@ -112,7 +113,9 @@ export default function App() {
     );
   }
 
-  const [, titulo, sub, , Tela] = NAV.find((n) => n[0] === aba) || NAV[0];
+  const usaCargas = !!S.ajustes.usaCargas;
+  const menu = NAV.filter((n) => usaCargas || !OPCIONAIS.has(n[0]));
+  const [, titulo, sub, , Tela] = menu.find((n) => n[0] === aba) || menu[0];
   return (
     <>
       <nav className={`rail${menuAberto ? ' open' : ''}`} aria-label="Menu principal">
@@ -120,7 +123,7 @@ export default function App() {
         <button className="toggle" onClick={() => setMenuAberto((v) => !v)} title={menuAberto ? 'Recolher legendas' : 'Mostrar legendas'} aria-label={menuAberto ? 'Recolher legendas do menu' : 'Mostrar legendas do menu'} aria-expanded={menuAberto}>
           <Icon n="menu" /><span className="lbl">Recolher</span>
         </button>
-        {NAV.map(([id, nome, , icone]) => (
+        {menu.map(([id, nome, , icone]) => (
           <button key={id} className={aba === id ? 'on' : ''} onClick={() => setAba(id)} title={nome} aria-label={nome} aria-current={aba === id ? 'page' : undefined}>
             <Icon n={icone} /><span className="lbl">{nome}</span>
           </button>

@@ -132,7 +132,7 @@ export function pacotesPeriodo(S, { ini, fim, empresaId = '', motoristaId = '' }
   const no = (data, m, e) => {
     const k = `${data}|${m || '_'}|${e}`;
     let x = mapa.get(k);
-    if (!x) { x = { data, motoristaId: m || null, empresaId: e, manual: null, saiu: null, motivos: null, bipado: 0 }; mapa.set(k, x); }
+    if (!x) { x = { data, motoristaId: m || null, empresaId: e, manual: null, saiu: null, ocorrencias: null, bipado: 0 }; mapa.set(k, x); }
     return x;
   };
   const passa = (data, m, e) => data >= ini && data <= fim && (!empresaId || e === empresaId) && (!motoristaId || m === motoristaId);
@@ -143,7 +143,7 @@ export function pacotesPeriodo(S, { ini, fim, empresaId = '', motoristaId = '' }
     const r = rom.get(p.romaneioId);
     if (r && passa(r.data, p.motoristaId, r.empresaId)) no(r.data, p.motoristaId, r.empresaId).bipado += p.pacotes.length;
   }
-  for (const c of S.contagens || []) if (passa(c.data, c.motoristaId, c.empresaId)) { const x = no(c.data, c.motoristaId, c.empresaId); x.manual = c.qtd ?? null; x.saiu = c.saiu ?? null; x.motivos = c.motivos ?? null; }
+  for (const c of S.contagens || []) if (passa(c.data, c.motoristaId, c.empresaId)) { const x = no(c.data, c.motoristaId, c.empresaId); x.manual = c.qtd ?? null; x.saiu = c.saiu ?? null; x.ocorrencias = c.ocorrencias ?? null; }
   return [...mapa.values()].map((x) => ({ ...x, qtd: x.manual ?? x.bipado, diverge: x.manual != null && x.bipado > 0 && x.manual !== x.bipado }));
 }
 
@@ -206,7 +206,7 @@ export function metricas(S, { ini, fim, empresaId = '', motoristaId = '' }) {
     const falta = Math.max(0, c.saiu - (c.qtd || 0));
     o.saiu += c.saiu; o.emBase += falta;
     let classif = 0;
-    for (const [k, v] of Object.entries(c.motivos || {})) { o.motivos[k] = (o.motivos[k] || 0) + v; classif += v; }
+    for (const oc of c.ocorrencias || []) { o.motivos[oc.motivo] = (o.motivos[oc.motivo] || 0) + oc.qtd; classif += oc.qtd; }
     o.semMotivo += Math.max(0, falta - classif);
     if (falta) { o.ocorrencias += falta; (o.porMotorista[c.motoristaId || '_'] ||= { entregues: 0, ocorrencias: 0 }).ocorrencias += falta; }
   }

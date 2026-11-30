@@ -108,7 +108,8 @@ create table if not exists public.contagens (
   empresa_id uuid not null references public.empresas(id) on delete cascade,
   qtd integer,            -- entregues; pode ser negativo (acerto/ajuste, como na aba BASE); vazio = só a carga foi lançada
   saiu integer,           -- pacotes que saíram com o motorista (carga do dia); falta = saiu − qtd
-  motivos jsonb,          -- do que ficou em base: { avaria, devolucao, endereco, ausente, outro } = quantidades
+  motivos jsonb,          -- (sem uso: substituído por ocorrencias)
+  ocorrencias jsonb,      -- o que ficou em base: [{ id, motivo, qtd, codigo, obs, status: aberto|reentrega|encerrado, destino }]
   unique (data, motorista_id, empresa_id)
 );
 create index if not exists contagens_data on public.contagens (data);
@@ -139,7 +140,8 @@ create table if not exists public.ajustes (
   categorias text[] not null default '{}',
   imposto_pct numeric not null default 0 check (imposto_pct >= 0 and imposto_pct <= 1),  -- sobre as entradas (0.16 = 16%)
   fixas jsonb not null default '[]',                                                    -- [{id, nome, valor(centavos)}] cobradas na 1ª quinzena
-  contar_por text not null default 'entregue' check (contar_por in ('entregue','carga'))
+  contar_por text not null default 'entregue' check (contar_por in ('entregue','carga')),
+  usa_cargas boolean not null default false                                              -- módulo de cargas/bipagem (opcional)
 );
 insert into public.ajustes (id) values (1) on conflict do nothing;
 
