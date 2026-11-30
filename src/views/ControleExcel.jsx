@@ -47,7 +47,7 @@ function Colar({ aberto, fechar, q, motId }) {
           <p className={r.itens.length ? '' : 'down'}>{r.itens.length ? <><b>{r.itens.length}</b> valor(es) reconhecido(s), {num(r.itens.reduce((t, i) => t + i.qtd, 0))} pacotes. {r.cabecalho ? 'Cabeçalho reconhecido.' : 'Sem cabeçalho: colunas na ordem dos parceiros.'}{r.semParceiro > 0 && <span className="warn"> {r.semParceiro} coluna(s) com nome de parceiro não cadastrado foram ignoradas.</span>}</> : 'Não reconheci números neste texto.'}</p>
         )}
         {ok && r?.itens.length > 0 && <AvisoImpacto im={im} />}
-        <div className="row"><button className="btn ac" disabled={!r?.itens.length} onClick={ok ? aplicar : () => setOk(true)}><Icon n="check" size={18} /> {ok ? 'Confirmar e aplicar' : 'Aplicar'}</button><button className="btn" onClick={ok ? () => setOk(false) : fechar}>{ok ? 'Voltar' : 'Cancelar'}</button></div>
+        <div className="row acoes"><button className="btn ac" disabled={!r?.itens.length} onClick={ok ? aplicar : () => setOk(true)}><Icon n="check" size={18} /> {ok ? 'Confirmar e aplicar' : 'Aplicar'}</button><button className="btn" onClick={ok ? () => setOk(false) : fechar}>{ok ? 'Voltar' : 'Cancelar'}</button></div>
       </div>
     </Modal>
   );
@@ -146,7 +146,7 @@ export function ImportarPlanilha({ aberto, fechar, arquivoInicial }) {
   const sair = () => { fechar(); setConfirma(null); setRes(null); setAbas(null); setFeito(null); setErro(''); ultimo.current = null; };
 
   return (
-    <Modal aberto={aberto} fechar={sair} titulo="Importar planilha do cliente">
+    <Modal aberto={aberto} fechar={sair} titulo="Importar planilha do cliente" largo>
       <div className="stack">
         {!res && !feito && !confirma && (
           <>
@@ -170,7 +170,7 @@ export function ImportarPlanilha({ aberto, fechar, arquivoInicial }) {
               ))}
             </tbody></table></div>
             <p className="small muted">Motoristas e parceiros que ainda não existem serão cadastrados. Valor diferente por coluna (ex.: cartão a R$ 1,20) é guardado.</p>
-            <div className="row"><button className="btn ac" disabled={!abas.some((a) => a.usar)} onClick={pedirControle}><Icon n="check" size={18} /> Revisar e importar</button><button className="btn" onClick={() => { setRes(null); setAbas(null); }}>Voltar</button></div>
+            <div className="row acoes"><button className="btn ac" disabled={!abas.some((a) => a.usar)} onClick={pedirControle}><Icon n="check" size={18} /> Revisar e importar</button><button className="btn" onClick={() => { setRes(null); setAbas(null); }}>Voltar</button></div>
           </>
         )}
 
@@ -182,7 +182,7 @@ export function ImportarPlanilha({ aberto, fechar, arquivoInicial }) {
               {res.informado.map((x) => <tr key={x.ini}><td>{dataBR(x.ini)}</td><td>{x.mes}</td><td className="r">{num(x.qtd)}</td><td className="r">{num(x.cartao)}</td></tr>)}
             </tbody></table></div>
             <p className="small muted">Isso vira o “informado pelo parceiro” na Conferência (Resultado) e ajusta o “recebe por pacote” de Total e Cartão.</p>
-            <div className="row"><button className="btn ac" onClick={() => setConfirma({ tipo: 'total' })}><Icon n="check" size={18} /> Importar</button><button className="btn" onClick={() => setRes(null)}>Voltar</button></div>
+            <div className="row acoes"><button className="btn ac" onClick={() => setConfirma({ tipo: 'total' })}><Icon n="check" size={18} /> Importar</button><button className="btn" onClick={() => setRes(null)}>Voltar</button></div>
           </>
         )}
 
@@ -191,7 +191,7 @@ export function ImportarPlanilha({ aberto, fechar, arquivoInicial }) {
             <p><b>Planilha FENIX</b> · despesas fixas (aba {res.mes}) e imposto</p>
             <div className="list">{res.fixas.map((f) => <div className="item" key={f.nome} style={{ padding: '6px 2px' }}><span>{f.nome}</span><b>{brl(f.valor)}</b></div>)}</div>
             <p className="small">Imposto sobre as entradas: <b>{res.impostoPct != null ? `${(res.impostoPct * 100).toLocaleString('pt-BR')}%` : 'não encontrado'}</b></p>
-            <div className="row"><button className="btn ac" disabled={!res.fixas.length && res.impostoPct == null} onClick={() => setConfirma({ tipo: 'fenix' })}><Icon n="check" size={18} /> Importar</button><button className="btn" onClick={() => setRes(null)}>Voltar</button></div>
+            <div className="row acoes"><button className="btn ac" disabled={!res.fixas.length && res.impostoPct == null} onClick={() => setConfirma({ tipo: 'fenix' })}><Icon n="check" size={18} /> Importar</button><button className="btn" onClick={() => setRes(null)}>Voltar</button></div>
           </>
         )}
 
@@ -222,11 +222,11 @@ export function ImportarPlanilha({ aberto, fechar, arquivoInicial }) {
                 <tr key={c.nome + b.q.ini}><td>{c.nome}</td><td className="small">{dataBR(b.q.ini).slice(0, 5)}–{dataBR(b.q.fim).slice(0, 5)}</td><td className="r">{num(b.soma)}</td><td className="r">{num(b.sis)}</td><td className="r">{brl(Math.round(b.pago * 100))}</td><td className="r">{brl(Math.round(b.pagoSis * 100))}</td><td>{b.ok ? <span className="up">✔ bate</span> : <span className="down">≠ diferença</span>}</td></tr>
               )))}
             </tbody></table></div>
-            <div className="row"><button className="btn" onClick={sair}>Fechar</button></div>
+            <div className="row acoes"><button className="btn" onClick={sair}>Fechar</button></div>
           </>
         )}
         {feito && feito.tipo !== 'controle' && (
-          <><p className="up"><b>Pronto.</b> {feito.tipo === 'total' ? `${feito.n} quinzena(s) importada(s) para a conferência e tarifas atualizadas.` : `${feito.n} despesa(s) fixa(s) e o imposto foram importados.`}</p><div className="row"><button className="btn" onClick={sair}>Fechar</button></div></>
+          <><p className="up"><b>Pronto.</b> {feito.tipo === 'total' ? `${feito.n} quinzena(s) importada(s) para a conferência e tarifas atualizadas.` : `${feito.n} despesa(s) fixa(s) e o imposto foram importados.`}</p><div className="row acoes"><button className="btn" onClick={sair}>Fechar</button></div></>
         )}
       </div>
     </Modal>

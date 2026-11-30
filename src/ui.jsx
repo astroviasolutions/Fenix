@@ -30,7 +30,7 @@ export const Icon = ({ n, size = 22 }) => (
   </svg>
 );
 
-export function Modal({ aberto, fechar, titulo, children }) {
+export function Modal({ aberto, fechar, titulo, children, largo }) {
   useEffect(() => {
     if (!aberto) return;
     const f = (e) => e.key === 'Escape' && fechar();
@@ -40,7 +40,7 @@ export function Modal({ aberto, fechar, titulo, children }) {
   if (!aberto) return null;
   return (
     <div className="ovl" onMouseDown={(e) => e.target === e.currentTarget && fechar()}>
-      <div className="modal" role="dialog" aria-modal="true" aria-label={titulo}>
+      <div className={`modal${largo ? ' largo' : ''}`} role="dialog" aria-modal="true" aria-label={titulo}>
         <h2>{titulo}</h2>
         {children}
       </div>
