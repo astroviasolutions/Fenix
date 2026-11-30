@@ -324,7 +324,7 @@ export function painelEmpresas(S, q, hojeISO) {
     const informado = conf?.informado ?? null;
     const erros = [];
     if (entradas.length && entregues + encerrados > entrou) erros.push({ tipo: 'acima_entrada', texto: `Foram lançados ${entregues + encerrados} entregues/encerrados, mas só entraram ${entrou}. Sobram ${entregues + encerrados - entrou} no lançamento.`, n: entregues + encerrados - entrou });
-    for (const c of regs) if (c.saiu != null && (c.qtd || 0) > c.saiu) erros.push({ tipo: 'mais_que_saiu', texto: `${nomeM(c.motoristaId)} em ${c.data.slice(8)}/${c.data.slice(5, 7)}: entregou ${c.qtd}, mas só saíram ${c.saiu}.`, n: c.qtd - c.saiu });
+    for (const c of regs) if (c.saiu != null && (c.qtd || 0) > c.saiu) erros.push({ tipo: 'mais_que_saiu', motoristaId: c.motoristaId, texto: `${nomeM(c.motoristaId)} em ${c.data.slice(8)}/${c.data.slice(5, 7)}: entregou ${c.qtd}, mas só saíram ${c.saiu}.`, n: c.qtd - c.saiu });
     if (informado != null && informado !== entreguesQ) erros.push({ tipo: 'parceiro_difere', texto: `O parceiro informa ${informado} na quinzena e foram lançados ${entreguesQ} (dif ${informado - entreguesQ > 0 ? '+' : ''}${informado - entreguesQ}).`, n: informado - entreguesQ });
     return { empresa: e, entradas, entrou, entregues, encerrados, falta, rota, emRota, naBase, entreguesQ, recebe, paga, fica: recebe - paga, informado, erros, semEntrada: !entradas.length && entregues > 0 };
   });

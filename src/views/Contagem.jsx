@@ -50,8 +50,45 @@ function Cel({ valor, onSave, r, c, rotulo }) {
   );
 }
 
+/* Um motorista dentro do card de uma empresa: quanto saiu, quanto entregou, botões de baixa e o que ficou em base. */
+function LinhaMot({ m, e, x, r, d }) {
+  const saiu = x?.saiu ?? null, entregues = x?.manual ?? 0;
+  const falta = saiu != null ? Math.max(0, saiu - entregues) : 0;
+  const excesso = saiu != null && entregues > saiu ? entregues - saiu : 0;
+  const p = saiu ? Math.min(100, Math.round((entregues / saiu) * 100)) : 0;
+  const sem = Math.max(0, falta - somaOc(x?.ocorrencias));
+  const salvar = (patch) => act.contarCarga(d, m.id, e.id, patch);
+  return (
+    <div style={{ padding: '12px 0', borderTop: '1px solid var(--line)' }}>
+      <div className="row between" style={{ gap: 10, flexWrap: 'wrap' }}>
+        <b>{m.nome}</b>
+        <div className="row" style={{ gap: 14 }}>
+          <label className="small row" style={{ gap: 6 }}>Saiu <Cel r={r} c={0} valor={saiu} rotulo={`Saiu: ${m.nome}, ${e.nome}`} onSave={(n) => salvar({ saiu: n })} /></label>
+          <label className="small row" style={{ gap: 6 }}>Entregues <Cel r={r} c={1} valor={x?.manual} rotulo={`Entregues: ${m.nome}, ${e.nome}`} onSave={(n) => salvar({ qtd: n })} /></label>
+        </div>
+      </div>
+      <div className="row" style={{ gap: 6, flexWrap: 'wrap', marginTop: 8, alignItems: 'center' }}>
+        <button className="btn sm" onClick={() => salvar({ qtd: Math.max(0, entregues - 1) })} aria-label="Desfazer uma entrega" title="Desfazer 1">−1</button>
+        <button className="btn sm ac" onClick={() => salvar({ qtd: entregues + 1 })}>+1</button>
+        <button className="btn sm" onClick={() => salvar({ qtd: entregues + 5 })}>+5</button>
+        {saiu != null && falta > 0 && <button className="btn sm" onClick={() => salvar({ qtd: saiu })}><Icon n="check" size={14} /> Tudo</button>}
+        <span className="small" style={{ marginLeft: 6 }}>
+          {saiu == null ? <span className="muted">sem carga lançada</span> : excesso ? <b className="down" title="Entregou mais do que saiu: confira o número">ERRO: {num(excesso)} a mais do que saiu</b> : falta > 0 ? <b className="warn">{num(falta)} ainda com ele</b> : <span className="up">✔ tudo entregue</span>}
+        </span>
+      </div>
+      {saiu ? <div style={{ height: 6, borderRadius: 6, background: 'var(--line)', overflow: 'hidden', marginTop: 8 }} role="progressbar" aria-valuenow={p} aria-valuemin={0} aria-valuemax={100} aria-label={`${m.nome}, ${e.nome}: ${p}% entregue`}><div style={{ width: `${p}%`, height: '100%', background: p >= 100 ? 'var(--up, #2e9e5b)' : 'var(--ac)' }} /></div> : null}
+      {falta > 0 && (
+        <details style={{ marginTop: 8 }}>
+          <summary className="small" style={{ cursor: 'pointer' }}>O que ficou em base: registrar motivo{sem > 0 ? <> · <span className="warn">faltam {num(sem)}</span></> : <> · <span className="up">todos registrados</span></>}</summary>
+          <div style={{ marginTop: 8 }}><NovaOcorrencia sem={sem} onAdd={(o) => act.ocorrenciaAdd(d, m.id, e.id, o)} /></div>
+        </details>
+      )}
+    </div>
+  );
+}
+
 /* Tudo se lança aqui, à mão. O sistema só calcula: falta, em base, totais e valor a pagar. */
-export default function Contagem() {
+export default function Contagem({ ir }) {
   const S = useStore();
   const [inicial] = useState(() => consumirNav() || {});   // vindo do Painel: dia e motorista já escolhidos
   const [aba, setAba] = useState('dia');
@@ -91,31 +128,33 @@ export default function Contagem() {
   }
   const emps = S.empresas;
 
-  /* ================= LANÇAR O DIA ================= */
+  /* ================= LANÇAR O DIA: um card por cliente (empresa) ================= */
   const lancarDia = () => {
     const d = dia;
-    const linhas = [];
-    for (const m of S.motoristas) { if (fMot && m.id !== fMot) continue; for (const e of emps) { const x = get(d, m.id, e.id); if (x && (x.saiu != null || x.manual != null)) linhas.push({ m, e, x }); } }
-    const ent = (x) => x.manual ?? 0;
-    const tSaiu = linhas.reduce((t, l) => t + (l.x.saiu || 0), 0);
-    const tEnt = linhas.reduce((t, l) => t + ent(l.x), 0);
-    const emBase = (x) => (x.saiu != null ? Math.max(0, x.saiu - ent(x)) : 0);
-    const tBase = linhas.reduce((t, l) => t + emBase(l.x), 0);
+    const pe = painelEmpresas(S, q, d);
+    const ent = (x) => x?.manual ?? 0;
+    const emBase = (x) => (x?.saiu != null ? Math.max(0, x.saiu - ent(x)) : 0);
+    const mots = fMot ? S.motoristas.filter((m) => m.id === fMot) : S.motoristas;
+    const cards = emps.map((e) => {
+      const rows = mots.map((m) => ({ m, x: get(d, m.id, e.id) })).filter(({ x }) => fMot || (x && (x.saiu != null || x.manual != null)));
+      rows.sort((a, b) => emBase(b.x) - emBase(a.x));
+      return { e, rows, info: pe.find((p) => p.empresa.id === e.id) };
+    });
+    const todos = cards.flatMap((c) => c.rows.map((r) => r.x).filter(Boolean));
+    const tSaiu = todos.reduce((t, x) => t + (x.saiu || 0), 0), tEnt = todos.reduce((t, x) => t + ent(x), 0), tBase = todos.reduce((t, x) => t + emBase(x), 0);
     const pct = tSaiu ? Math.min(100, Math.round((tEnt / tSaiu) * 100)) : 0;
-    const tMot = Object.fromEntries(MOTIVOS.map(([k]) => [k, linhas.reduce((t, l) => t + (l.x.ocorrencias || []).filter((o) => o.motivo === k).reduce((a, o) => a + o.qtd, 0), 0)]));
-    const tSem = linhas.reduce((t, l) => t + Math.max(0, emBase(l.x) - somaOc(l.x.ocorrencias)), 0);
-    const salvar = (m, e, patch) => act.contarCarga(d, m.id, e.id, patch);
-    const mNovo = S.motoristas.find((m) => m.id === (novo.m || fMot)) || S.motoristas[0], eNovo = emps.find((e) => e.id === novo.e) || emps[0];
-    const adicionar = () => { const n = numeroOuNulo(novo.saiu); if (n == null || n < 0) return; salvar(mNovo, eNovo, { saiu: n }); setNovo({ ...novo, saiu: '' }); };
-    const somaQ = emps.map((e) => lista(q.ini, q.fim).reduce((t, dd) => t + S.motoristas.reduce((a, m) => a + (get(dd, m.id, e.id)?.manual || 0), 0), 0));
-    const alertas = painelEmpresas(S, q, d).flatMap((c) => c.erros.filter((e) => e.tipo !== 'parceiro_difere').map((e) => ({ ...e, empresa: c.empresa.nome })));
+    const tMot = Object.fromEntries(MOTIVOS.map(([k]) => [k, todos.reduce((t, x) => t + (x.ocorrencias || []).filter((o) => o.motivo === k).reduce((a, o) => a + o.qtd, 0), 0)]));
+    const tSem = todos.reduce((t, x) => t + Math.max(0, emBase(x) - somaOc(x.ocorrencias)), 0);
+    const somaQ = emps.map((e) => lista(q.ini, q.fim).reduce((t, dd) => t + mots.reduce((a, m) => a + (get(dd, m.id, e.id)?.manual || 0), 0), 0));
+    const alertas = pe.flatMap((c) => c.erros.filter((e) => e.tipo !== 'parceiro_difere' && (!fMot || e.tipo === 'acima_entrada' || e.motoristaId === fMot)).map((e) => ({ ...e, empresa: c.empresa.nome })));
     const todas = [];
-    for (const c of S.contagens || []) for (const o of c.ocorrencias || []) todas.push({ c, o });
+    for (const c of S.contagens || []) { if (fMot && c.motoristaId !== fMot) continue; for (const o of c.ocorrencias || []) todas.push({ c, o }); }
     todas.sort((a, b) => a.c.data.localeCompare(b.c.data));
     const nomeM = (id) => S.motoristas.find((x) => x.id === id)?.nome || '—', nomeE = (id) => emps.find((x) => x.id === id)?.nome || '—';
     const busca = norm(filtroOc.busca);
     const vis = todas.filter(({ c, o }) => (filtroOc.ver === 'todas' || o.status === 'aberto') && (!busca || norm(`${o.codigo} ${o.obs} ${nomeM(c.motoristaId)} ${nomeE(c.empresaId)} ${nomeMotivo(o.motivo)}`).includes(busca)));
     const abertas = todas.filter(({ o }) => o.status === 'aberto').length;
+    let rIdx = 0;
     return (
       <>
         <div className="card">
@@ -126,10 +165,14 @@ export default function Contagem() {
               <button className="btn icon" onClick={() => irDia(addDias(d, 1))} aria-label="Próximo dia"><Icon n="right" /></button>
               {d !== hoje() && <button className="btn sm" onClick={() => irDia(hoje())}>Hoje</button>}
             </div>
-            <span><span className="small muted">Saíram</span><br /><b style={grande}>{num(tSaiu)}</b></span>
+            <span><span className="small muted">Saíram{fMot ? ` com ${nomeM(fMot)}` : ''}</span><br /><b style={grande}>{num(tSaiu)}</b></span>
             <span><span className="small muted">Entregues</span><br /><b className="up" style={grande}>{num(tEnt)}</b></span>
             <span><span className="small muted">Em base</span><br /><b className={tBase ? 'warn' : 'up'} style={grande}>{num(tBase)}</b></span>
             <span><span className="small muted">Concluído</span><br /><b style={grande}>{pct}%</b></span>
+          </div>
+          <div style={{ marginTop: 14 }}>
+            <span className="small muted">Motorista:</span>{' '}
+            <Chips valor={fMot} onChange={setFMot} opcoes={[['', 'Todos'], ...S.motoristas.map((m) => [m.id, m.nome])]} />
           </div>
           {tBase > 0 && (
             <p className="small" style={{ marginTop: 10 }}>Em base: {MOTIVOS.filter(([k]) => tMot[k]).map(([k, nome]) => <span key={k} style={{ marginRight: 14 }}><b>{num(tMot[k])}</b> {nome.toLowerCase()}</span>)}{tSem > 0 && <span className="warn"><b>{num(tSem)}</b> sem motivo informado</span>}</p>
@@ -142,10 +185,38 @@ export default function Contagem() {
             <div className="list" style={{ marginTop: 6 }}>{alertas.map((a, i) => <div className="item" key={i}><span className="small"><b>{a.empresa}</b> · {a.texto}</span></div>)}</div>
           </div>
         )}
+
+        <div className="grid g2">
+          {cards.map(({ e, rows, info }, ci) => {
+            const sai = rows.reduce((t, r) => t + (r.x?.saiu || 0), 0), eg = rows.reduce((t, r) => t + ent(r.x), 0), bs = rows.reduce((t, r) => t + emBase(r.x), 0);
+            const livres = S.motoristas.filter((m) => !rows.some((r) => r.m.id === m.id));
+            return (
+              <div className="card" key={e.id}>
+                <div className="row between" style={{ gap: 8, flexWrap: 'wrap' }}>
+                  <h2 style={{ margin: 0 }}>{e.nome}</h2>
+                  {info?.entradas.length ? <span className="small"><span className="muted">Falta entregar</span> <b className={info.falta ? 'warn' : 'up'}>{num(info.falta)}</b> <span className="muted">de {num(info.entrou)}</span></span>
+                    : <button className="btn sm" onClick={() => ir?.('painel')} title="Lance a entrada no Painel">Sem entrada · lançar</button>}
+                </div>
+                <p className="small" style={{ margin: '8px 0 4px' }}><span className="muted">{fMot ? `Com ${nomeM(fMot)} neste dia:` : 'Neste dia:'}</span> saiu <b>{num(sai)}</b> · entregues <b className="up">{num(eg)}</b> · {bs ? <b className="warn">{num(bs)} em base</b> : <span className="up">nada em base</span>}</p>
+                {rows.length === 0 && <p className="muted small" style={{ padding: '10px 0' }}>Ninguém com pacote deste cliente neste dia.</p>}
+                {rows.map(({ m, x }) => <LinhaMot key={m.id} m={m} e={e} x={x} r={rIdx++} d={d} />)}
+                {!fMot && livres.length > 0 && (
+                  <details style={{ borderTop: '1px solid var(--line)', paddingTop: 10 }}>
+                    <summary className="small" style={{ cursor: 'pointer' }}><Icon n="plus" size={12} /> Lançar saída para outro motorista</summary>
+                    <div className="row" style={{ gap: 8, flexWrap: 'wrap', marginTop: 8 }}>
+                      {livres.map((m) => <button key={m.id} className="btn sm" onClick={() => act.contarCarga(d, m.id, e.id, { saiu: 0 })}>{m.nome}</button>)}
+                    </div>
+                  </details>
+                )}
+              </div>
+            );
+          })}
+        </div>
+
         {somaQ.some((n) => n) && (
           <div className="card">
             <div className="row" style={{ gap: 14, flexWrap: 'wrap', alignItems: 'baseline' }}>
-              <b className="small">Soma da quinzena ({dataBR(q.ini).slice(0, 5)} a {dataBR(q.fim).slice(0, 5)})</b>
+              <b className="small">Soma da quinzena{fMot ? ` de ${nomeM(fMot)}` : ''} ({dataBR(q.ini).slice(0, 5)} a {dataBR(q.fim).slice(0, 5)})</b>
               {emps.map((e, i) => (somaQ[i] ? <span key={e.id} className="small"><span className="muted">{e.nome}</span> <b>{num(somaQ[i])}</b></span> : null))}
               <span className="small"><span className="muted">Total</span> <b>{num(somaQ.reduce((a, b) => a + b, 0))}</b></span>
             </div>
@@ -153,64 +224,13 @@ export default function Contagem() {
         )}
 
         <div className="card">
-          <h2 style={{ marginBottom: 10 }}>1. Quantos pacotes saíram</h2>
-          <div className="row" style={{ flexWrap: 'wrap', gap: 10, alignItems: 'flex-end' }}>
-            <label className="f">Motorista<select className="sel" value={mNovo?.id || ''} onChange={(e) => setNovo({ ...novo, m: e.target.value })}>{S.motoristas.map((m) => <option key={m.id} value={m.id}>{m.nome}</option>)}</select></label>
-            <label className="f">Parceiro<select className="sel" value={eNovo?.id || ''} onChange={(e) => setNovo({ ...novo, e: e.target.value })}>{emps.map((e) => <option key={e.id} value={e.id}>{e.nome}</option>)}</select></label>
-            <label className="f">Pacotes que saíram<input className="inp" inputMode="numeric" value={novo.saiu} onChange={(e) => setNovo({ ...novo, saiu: e.target.value })} onKeyDown={(e) => e.key === 'Enter' && adicionar()} style={{ width: 130 }} /></label>
-            <button className="btn ac" onClick={adicionar} disabled={numeroOuNulo(novo.saiu) == null}><Icon n="plus" size={18} /> Lançar</button>
-          </div>
-          <p className="small muted" style={{ marginTop: 8 }}>Para vários motoristas de uma vez, use <b>Colar do Excel</b> no topo.</p>
-        </div>
-
-        <div className="card">
-          <div className="row between" style={{ marginBottom: 10, gap: 10, flexWrap: 'wrap' }}>
-            <h2>2. Dar baixa nas entregas</h2>
-            <Chips valor={fMot} onChange={setFMot} opcoes={[['', 'Todos'], ...S.motoristas.map((m) => [m.id, m.nome])]} />
-          </div>
-          {linhas.length === 0 ? <p className="muted">Nenhuma carga neste dia ainda. Lance no passo 1 e ela aparece aqui para dar baixa.</p> : (
-            <div className="tbl-wrap"><table className="tbl grade"><thead><tr><th>Motorista</th><th>Parceiro</th><th className="r">Saiu</th><th className="r">Entregues</th><th>Dar baixa</th><th className="r">Em base</th><th style={{ minWidth: 90 }}>Andamento</th></tr></thead><tbody>
-              {linhas.map(({ m, e, x }, ri) => {
-                const entregues = ent(x), saiu = x.saiu, falta = emBase(x), excesso = saiu != null && entregues > saiu ? entregues - saiu : 0;
-                const p = saiu ? Math.min(100, Math.round((entregues / saiu) * 100)) : 0;
-                const sem = Math.max(0, falta - somaOc(x.ocorrencias));
-                return (
-                  <Fragment key={`${m.id}|${e.id}`}>
-                    <tr><td><b>{m.nome}</b></td><td>{e.nome}</td>
-                      <td className="r"><Cel r={ri} c={0} valor={saiu} rotulo={`Saiu: ${m.nome}, ${e.nome}`} onSave={(n) => salvar(m, e, { saiu: n })} /></td>
-                      <td className="r"><Cel r={ri} c={1} valor={x.manual} rotulo={`Entregues: ${m.nome}, ${e.nome}`} onSave={(n) => salvar(m, e, { qtd: n })} /></td>
-                      <td><div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
-                        <button className="btn sm" onClick={() => salvar(m, e, { qtd: Math.max(0, entregues - 1) })} aria-label="Desfazer uma entrega" title="Desfazer 1">−1</button>
-                        <button className="btn sm ac" onClick={() => salvar(m, e, { qtd: entregues + 1 })}>+1</button>
-                        <button className="btn sm" onClick={() => salvar(m, e, { qtd: entregues + 5 })}>+5</button>
-                        {saiu != null && falta > 0 && <button className="btn sm" onClick={() => salvar(m, e, { qtd: saiu })}><Icon n="check" size={14} /> Tudo</button>}
-                      </div></td>
-                      <td className="r">{saiu == null ? <span className="muted small">sem carga</span> : excesso ? <b className="down small" title="Entregou mais do que saiu: confira o número">ERRO: {num(excesso)} a mais</b> : falta > 0 ? <b className="warn">{num(falta)}</b> : <span className="up">✔ 0</span>}</td>
-                      <td>{saiu ? <div style={{ height: 8, borderRadius: 6, background: 'var(--line)', overflow: 'hidden' }} role="progressbar" aria-valuenow={p} aria-valuemin={0} aria-valuemax={100} aria-label={`${m.nome}, ${e.nome}: ${p}% entregue`}><div style={{ width: `${p}%`, height: '100%', background: p >= 100 ? 'var(--up, #2e9e5b)' : 'var(--ac)' }} /></div> : null}</td></tr>
-                    {falta > 0 && (
-                      <tr><td colSpan={7} style={{ paddingTop: 0 }}>
-                        <div className="row" style={{ gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
-                          <span className="small"><b>{num(falta)}</b> em base{sem > 0 ? <> · <span className="warn">faltam registrar {num(sem)}</span></> : <> · <span className="up">✔ todos registrados</span></>}</span>
-                          <NovaOcorrencia sem={sem} onAdd={(o) => act.ocorrenciaAdd(d, m.id, e.id, o)} />
-                        </div>
-                      </td></tr>
-                    )}
-                  </Fragment>
-                );
-              })}
-            </tbody><tfoot><tr><td colSpan={2}>Total do dia</td><td className="r">{num(tSaiu)}</td><td className="r">{num(tEnt)}</td><td /><td className="r">{num(tBase)}</td><td /></tr></tfoot></table></div>
-          )}
-          <p className="small muted" style={{ marginTop: 10 }}>Só os pacotes <b>entregues</b> entram na comissão e no resultado.</p>
-        </div>
-
-        <div className="card">
-          <h2 style={{ marginBottom: 10 }}>3. Tratar o que ficou em base</h2>
+          <h2 style={{ marginBottom: 10 }}>Tratar o que ficou em base</h2>
           <div className="row between" style={{ gap: 10, flexWrap: 'wrap', marginBottom: 10 }}>
             <Chips valor={filtroOc.ver} onChange={(v) => setFiltroOc({ ...filtroOc, ver: v })} opcoes={[['abertas', `Abertas (${abertas})`], ['todas', `Todas (${todas.length})`]]} />
             <input className="inp" placeholder="Buscar por código, cliente, motorista…" value={filtroOc.busca} onChange={(e) => setFiltroOc({ ...filtroOc, busca: e.target.value })} style={{ width: 280 }} aria-label="Buscar ocorrência" />
           </div>
-          {vis.length === 0 ? <p className={abertas ? 'muted' : 'up'}>{todas.length ? (abertas || filtroOc.busca ? 'Nada encontrado.' : '✔ Nada pendente. Tudo que ficou em base já tem destino.') : 'Nenhuma ocorrência registrada. Quando algo ficar em base, registre acima com o motivo e, se quiser, o código do pacote.'}</p> : (
-            <div className="tbl-wrap"><table className="tbl"><thead><tr><th>Dia</th><th>Motorista</th><th>Parceiro</th><th>Motivo</th><th className="r">Qtd</th><th>Código</th><th>Anotação</th><th>Situação</th><th>O que fazer</th></tr></thead><tbody>
+          {vis.length === 0 ? <p className={abertas ? 'muted' : 'up'}>{todas.length ? (abertas || filtroOc.busca ? 'Nada encontrado.' : '✔ Nada pendente. Tudo que ficou em base já tem destino.') : 'Nenhuma ocorrência registrada. Quando algo ficar em base, registre no card do cliente, com o motivo e, se quiser, o código do pacote.'}</p> : (
+            <div className="tbl-wrap"><table className="tbl"><thead><tr><th>Dia</th><th>Motorista</th><th>Cliente</th><th>Motivo</th><th className="r">Qtd</th><th>Código</th><th>Anotação</th><th>Situação</th><th>O que fazer</th></tr></thead><tbody>
               {vis.map(({ c, o }) => {
                 const destino = d > c.data ? d : addDias(c.data, 1);
                 return (
@@ -230,7 +250,7 @@ export default function Contagem() {
               })}
             </tbody></table></div>
           )}
-          <p className="small muted" style={{ marginTop: 10 }}><b>Reentregar</b> soma o pacote na carga (“saiu”) do dia indicado, para o mesmo motorista e parceiro; a baixa lá é igual às outras. <b>Devolvido / baixa por avaria</b> só fecha. Só pacote entregue paga o motorista. Errou o clique? Use <b>Desfazer</b>.</p>
+          <p className="small muted" style={{ marginTop: 10 }}><b>Reentregar</b> soma o pacote na carga (“saiu”) do dia indicado, para o mesmo motorista e cliente. <b>Devolvido / baixa por avaria</b> só fecha. Só pacote entregue paga o motorista. Errou o clique? Use <b>Desfazer</b>.</p>
         </div>
       </>
     );
