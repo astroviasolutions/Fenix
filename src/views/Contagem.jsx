@@ -7,6 +7,7 @@ import { numeroOuNulo } from '../controle.js';
 import { Ferramentas, ImportarPlanilha } from './ControleExcel.jsx';
 import Fechamento from './Fechamento.jsx';
 import { consumirNav } from '../nav.js';
+import Entrada from './EntradaModal.jsx';
 
 const MOTIVOS = [['avaria', 'Avaria'], ['devolucao', 'Devolução'], ['endereco', 'Endereço incorreto'], ['ausente', 'Cliente ausente'], ['outro', 'Outro']];
 const DIAS = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
@@ -96,6 +97,9 @@ export default function Contagem({ ir }) {
   const [q, setQ] = useState(() => quinzena(inicial.dia || hoje()));
   const [motId, setMotId] = useState(inicial.motorista || '');
   const [fMot, setFMot] = useState(inicial.motorista || '');
+  const [fCli, setFCli] = useState('');
+  const [modo, setModo] = useState('dia');          // 'dia' ou 'quinzena' (a quinzena toda em cards)
+  const [entrada, setEntrada] = useState({ aberto: false, empresaId: '' });
   const [novo, setNovo] = useState({ m: '', e: '', saiu: '' });
   const [impVazio, setImpVazio] = useState(false);
   const [filtroOc, setFiltroOc] = useState({ ver: 'abertas', busca: '' });
@@ -128,47 +132,66 @@ export default function Contagem({ ir }) {
   }
   const emps = S.empresas;
 
-  /* ================= LANÇAR O DIA: um card por cliente (empresa) ================= */
+  /* ================= LANÇAR O DIA / QUINZENA: um card por cliente (empresa) ================= */
   const lancarDia = () => {
-    const d = dia;
+    const d = dia, porDia = modo === 'dia';
+    const dias = porDia ? [d] : lista(q.ini, q.fim);
     const pe = painelEmpresas(S, q, d);
     const ent = (x) => x?.manual ?? 0;
     const emBase = (x) => (x?.saiu != null ? Math.max(0, x.saiu - ent(x)) : 0);
     const mots = fMot ? S.motoristas.filter((m) => m.id === fMot) : S.motoristas;
-    const cards = emps.map((e) => {
-      const rows = mots.map((m) => ({ m, x: get(d, m.id, e.id) })).filter(({ x }) => fMot || (x && (x.saiu != null || x.manual != null)));
-      rows.sort((a, b) => emBase(b.x) - emBase(a.x));
-      return { e, rows, info: pe.find((p) => p.empresa.id === e.id) };
-    });
-    const todos = cards.flatMap((c) => c.rows.map((r) => r.x).filter(Boolean));
-    const tSaiu = todos.reduce((t, x) => t + (x.saiu || 0), 0), tEnt = todos.reduce((t, x) => t + ent(x), 0), tBase = todos.reduce((t, x) => t + emBase(x), 0);
-    const pct = tSaiu ? Math.min(100, Math.round((tEnt / tSaiu) * 100)) : 0;
-    const tMot = Object.fromEntries(MOTIVOS.map(([k]) => [k, todos.reduce((t, x) => t + (x.ocorrencias || []).filter((o) => o.motivo === k).reduce((a, o) => a + o.qtd, 0), 0)]));
-    const tSem = todos.reduce((t, x) => t + Math.max(0, emBase(x) - somaOc(x.ocorrencias)), 0);
-    const somaQ = emps.map((e) => lista(q.ini, q.fim).reduce((t, dd) => t + mots.reduce((a, m) => a + (get(dd, m.id, e.id)?.manual || 0), 0), 0));
-    const alertas = pe.flatMap((c) => c.erros.filter((e) => e.tipo !== 'parceiro_difere' && (!fMot || e.tipo === 'acima_entrada' || e.motoristaId === fMot)).map((e) => ({ ...e, empresa: c.empresa.nome })));
-    const todas = [];
-    for (const c of S.contagens || []) { if (fMot && c.motoristaId !== fMot) continue; for (const o of c.ocorrencias || []) todas.push({ c, o }); }
-    todas.sort((a, b) => a.c.data.localeCompare(b.c.data));
+    const empsVis = fCli ? emps.filter((e) => e.id === fCli) : emps;
     const nomeM = (id) => S.motoristas.find((x) => x.id === id)?.nome || '—', nomeE = (id) => emps.find((x) => x.id === id)?.nome || '—';
+    /* tudo o que foi lançado no período escolhido (dia ou quinzena), já filtrado por cliente e motorista */
+    const regs = [];
+    for (const dd of dias) for (const m of mots) for (const e of empsVis) { const x = get(dd, m.id, e.id); if (x && (x.saiu != null || x.manual != null)) regs.push({ dd, m, e, x }); }
+    const tSaiu = regs.reduce((t, r) => t + (r.x.saiu || 0), 0), tEnt = regs.reduce((t, r) => t + ent(r.x), 0), tBase = regs.reduce((t, r) => t + emBase(r.x), 0);
+    const pct = tSaiu ? Math.min(100, Math.round((tEnt / tSaiu) * 100)) : 0;
+    const tMot = Object.fromEntries(MOTIVOS.map(([k]) => [k, regs.reduce((t, r) => t + (r.x.ocorrencias || []).filter((o) => o.motivo === k).reduce((a, o) => a + o.qtd, 0), 0)]));
+    const tSem = regs.reduce((t, r) => t + Math.max(0, emBase(r.x) - somaOc(r.x.ocorrencias)), 0);
+    const alertas = pe.filter((c) => !fCli || c.empresa.id === fCli).flatMap((c) => c.erros.filter((e) => e.tipo !== 'parceiro_difere' && (!fMot || e.tipo === 'acima_entrada' || e.motoristaId === fMot)).map((e) => ({ ...e, empresa: c.empresa.nome })));
+    const todas = [];
+    for (const c of S.contagens || []) { if ((fMot && c.motoristaId !== fMot) || (fCli && c.empresaId !== fCli)) continue; for (const o of c.ocorrencias || []) todas.push({ c, o }); }
+    todas.sort((a, b) => a.c.data.localeCompare(b.c.data));
     const busca = norm(filtroOc.busca);
     const vis = todas.filter(({ c, o }) => (filtroOc.ver === 'todas' || o.status === 'aberto') && (!busca || norm(`${o.codigo} ${o.obs} ${nomeM(c.motoristaId)} ${nomeE(c.empresaId)} ${nomeMotivo(o.motivo)}`).includes(busca)));
     const abertas = todas.filter(({ o }) => o.status === 'aberto').length;
     let rIdx = 0;
+    const resumoCli = (info, solto) => (
+      <span className={solto ? 'small' : ''} style={{ display: 'inline-flex', gap: 12, flexWrap: 'wrap' }}>
+        <span><span className="muted">enviou</span> <b>{num(info.entrou)}</b></span>
+        <span><span className="muted">entregues</span> <b className="up">{num(info.entregues)}</b></span>
+        <span><span className="muted">em base</span> <b className={info.naBase ? 'warn' : ''}>{num(info.naBase)}</b></span>
+        <span><span className="muted">com motoristas</span> <b>{num(info.emRota)}</b></span>
+      </span>
+    );
     return (
       <>
         <div className="card">
-          <div className="row" style={{ gap: 18, flexWrap: 'wrap', alignItems: 'flex-end' }}>
-            <div className="row" style={{ gap: 6 }}>
-              <button className="btn icon" onClick={() => irDia(addDias(d, -1))} aria-label="Dia anterior"><Icon n="left" /></button>
-              <input className="inp" type="date" value={d} onChange={(e) => irDia(e.target.value)} aria-label="Dia" style={{ width: 170 }} />
-              <button className="btn icon" onClick={() => irDia(addDias(d, 1))} aria-label="Próximo dia"><Icon n="right" /></button>
-              {d !== hoje() && <button className="btn sm" onClick={() => irDia(hoje())}>Hoje</button>}
+          <div className="row between" style={{ gap: 14, flexWrap: 'wrap', alignItems: 'flex-end' }}>
+            <div className="row" style={{ gap: 14, flexWrap: 'wrap', alignItems: 'center' }}>
+              <Chips valor={modo} onChange={setModo} opcoes={[['dia', 'Dia'], ['quinzena', 'Quinzena inteira']]} />
+              {porDia ? (
+                <div className="row" style={{ gap: 6 }}>
+                  <button className="btn icon" onClick={() => irDia(addDias(d, -1))} aria-label="Dia anterior"><Icon n="left" /></button>
+                  <input className="inp" type="date" value={d} onChange={(e) => irDia(e.target.value)} aria-label="Dia" style={{ width: 170 }} />
+                  <button className="btn icon" onClick={() => irDia(addDias(d, 1))} aria-label="Próximo dia"><Icon n="right" /></button>
+                  {d !== hoje() && <button className="btn sm" onClick={() => irDia(hoje())}>Hoje</button>}
+                </div>
+              ) : (
+                <div className="row" style={{ gap: 6 }}>
+                  <button className="btn icon" onClick={() => setQ(quinzenaAnterior(q))} aria-label="Quinzena anterior"><Icon n="left" /></button>
+                  <b style={{ font: 'italic 800 20px var(--f1)' }}>{dataBR(q.ini)} a {dataBR(q.fim)}</b>
+                  <button className="btn icon" onClick={() => setQ(quinzenaSeguinte(q))} aria-label="Próxima quinzena"><Icon n="right" /></button>
+                </div>
+              )}
             </div>
-            <span><span className="small muted">Saíram{fMot ? ` com ${nomeM(fMot)}` : ''}</span><br /><b style={grande}>{num(tSaiu)}</b></span>
-            <span><span className="small muted">Entregues</span><br /><b className="up" style={grande}>{num(tEnt)}</b></span>
-            <span><span className="small muted">Em base</span><br /><b className={tBase ? 'warn' : 'up'} style={grande}>{num(tBase)}</b></span>
-            <span><span className="small muted">Concluído</span><br /><b style={grande}>{pct}%</b></span>
+            <div className="row" style={{ gap: 18, flexWrap: 'wrap' }}>
+              <span><span className="small muted">Saíram{fMot ? ` com ${nomeM(fMot)}` : ''}</span><br /><b style={grande}>{num(tSaiu)}</b></span>
+              <span><span className="small muted">Entregues</span><br /><b className="up" style={grande}>{num(tEnt)}</b></span>
+              <span><span className="small muted">Em base</span><br /><b className={tBase ? 'warn' : 'up'} style={grande}>{num(tBase)}</b></span>
+              <span><span className="small muted">Concluído</span><br /><b style={grande}>{pct}%</b></span>
+            </div>
           </div>
           <div style={{ marginTop: 14 }}>
             <span className="small muted">Motorista:</span>{' '}
@@ -179,6 +202,24 @@ export default function Contagem({ ir }) {
           )}
         </div>
 
+        <div className="card">
+          <div className="row between" style={{ gap: 10, flexWrap: 'wrap', marginBottom: 12 }}>
+            <b>Clientes</b>
+            <button className="btn sm" onClick={() => setEntrada({ aberto: true, empresaId: fCli })}><Icon n="plus" size={14} /> Entrada (o que o cliente enviou)</button>
+          </div>
+          <div className="grid g3" style={{ gap: 10 }}>
+            <button className={`btn${fCli === '' ? ' ac' : ''}`} style={{ height: 'auto', padding: '12px 14px', textAlign: 'left', display: 'block', borderRadius: 18 }} onClick={() => setFCli('')} aria-pressed={fCli === ''}>
+              <b>Todos os clientes</b><br /><span className="small">{num(pe.reduce((t, c) => t + c.entrou, 0))} enviados · {num(pe.reduce((t, c) => t + c.entregues, 0))} entregues</span>
+            </button>
+            {pe.map((c) => (
+              <button key={c.empresa.id} className={`btn${fCli === c.empresa.id ? ' ac' : ''}`} style={{ height: 'auto', padding: '12px 14px', textAlign: 'left', display: 'block', borderRadius: 18 }} onClick={() => setFCli(fCli === c.empresa.id ? '' : c.empresa.id)} aria-pressed={fCli === c.empresa.id}>
+                <b style={{ textTransform: 'uppercase' }}>{c.empresa.nome}</b><br />
+                {c.entradas.length ? resumoCli(c, true) : <span className="small">sem entrada lançada</span>}
+              </button>
+            ))}
+          </div>
+        </div>
+
         {alertas.length > 0 && (
           <div className="card" role="alert" style={{ borderColor: 'var(--bad, #d9463a)' }}>
             <b className="down">Números que não batem</b>
@@ -187,41 +228,58 @@ export default function Contagem({ ir }) {
         )}
 
         <div className="grid g2">
-          {cards.map(({ e, rows, info }, ci) => {
-            const sai = rows.reduce((t, r) => t + (r.x?.saiu || 0), 0), eg = rows.reduce((t, r) => t + ent(r.x), 0), bs = rows.reduce((t, r) => t + emBase(r.x), 0);
+          {empsVis.map((e) => {
+            const info = pe.find((p) => p.empresa.id === e.id);
+            const rows = mots.map((m) => ({ m, x: get(d, m.id, e.id) })).filter(({ x }) => fMot || (x && (x.saiu != null || x.manual != null)));
+            rows.sort((a, b) => emBase(b.x) - emBase(a.x));
             const livres = S.motoristas.filter((m) => !rows.some((r) => r.m.id === m.id));
+            const doCli = regs.filter((r) => r.e.id === e.id);
+            const sai = doCli.reduce((t, r) => t + (r.x.saiu || 0), 0), eg = doCli.reduce((t, r) => t + ent(r.x), 0), bs = doCli.reduce((t, r) => t + emBase(r.x), 0);
+            /* quinzena: resumo por motorista e dia a dia */
+            const porMot = mots.map((m) => { const rs = doCli.filter((r) => r.m.id === m.id); return { m, saiu: rs.reduce((t, r) => t + (r.x.saiu || 0), 0), ent: rs.reduce((t, r) => t + ent(r.x), 0), base: rs.reduce((t, r) => t + emBase(r.x), 0) }; }).filter((x) => x.saiu || x.ent);
+            const porData = dias.map((dd) => { const rs = doCli.filter((r) => r.dd === dd); return { dd, saiu: rs.reduce((t, r) => t + (r.x.saiu || 0), 0), ent: rs.reduce((t, r) => t + ent(r.x), 0), base: rs.reduce((t, r) => t + emBase(r.x), 0) }; }).filter((x) => x.saiu || x.ent);
             return (
               <div className="card" key={e.id}>
                 <div className="row between" style={{ gap: 8, flexWrap: 'wrap' }}>
                   <h2 style={{ margin: 0 }}>{e.nome}</h2>
-                  {info?.entradas.length ? <span className="small"><span className="muted">Falta entregar</span> <b className={info.falta ? 'warn' : 'up'}>{num(info.falta)}</b> <span className="muted">de {num(info.entrou)}</span></span>
-                    : <button className="btn sm" onClick={() => ir?.('painel')} title="Lance a entrada no Painel">Sem entrada · lançar</button>}
+                  <button className="btn sm" onClick={() => setEntrada({ aberto: true, empresaId: e.id })}><Icon n="plus" size={14} /> Entrada</button>
                 </div>
-                <p className="small" style={{ margin: '8px 0 4px' }}><span className="muted">{fMot ? `Com ${nomeM(fMot)} neste dia:` : 'Neste dia:'}</span> saiu <b>{num(sai)}</b> · entregues <b className="up">{num(eg)}</b> · {bs ? <b className="warn">{num(bs)} em base</b> : <span className="up">nada em base</span>}</p>
-                {rows.length === 0 && <p className="muted small" style={{ padding: '10px 0' }}>Ninguém com pacote deste cliente neste dia.</p>}
-                {rows.map(({ m, x }) => <LinhaMot key={m.id} m={m} e={e} x={x} r={rIdx++} d={d} />)}
-                {!fMot && livres.length > 0 && (
-                  <details style={{ borderTop: '1px solid var(--line)', paddingTop: 10 }}>
-                    <summary className="small" style={{ cursor: 'pointer' }}><Icon n="plus" size={12} /> Lançar saída para outro motorista</summary>
-                    <div className="row" style={{ gap: 8, flexWrap: 'wrap', marginTop: 8 }}>
-                      {livres.map((m) => <button key={m.id} className="btn sm" onClick={() => act.contarCarga(d, m.id, e.id, { saiu: 0 })}>{m.nome}</button>)}
-                    </div>
-                  </details>
+                <p style={{ margin: '10px 0 4px' }}>{info.entradas.length ? <span style={{ textTransform: 'uppercase', fontSize: 13 }}>{resumoCli(info)}</span> : <span className="muted small">Nenhuma entrada lançada. Use <b>Entrada</b> para informar quanto o cliente enviou.</span>}</p>
+                <p className="small" style={{ margin: '4px 0 6px' }}><span className="muted">{porDia ? (fMot ? `Com ${nomeM(fMot)} neste dia:` : 'Neste dia:') : `Quinzena${fMot ? ` com ${nomeM(fMot)}` : ''}:`}</span> saiu <b>{num(sai)}</b> · entregues <b className="up">{num(eg)}</b> · {bs ? <b className="warn">{num(bs)} voltaram</b> : <span className="up">nada voltou</span>}</p>
+                {porDia ? (
+                  <>
+                    {rows.length === 0 && <p className="muted small" style={{ padding: '10px 0' }}>Ninguém com pacote deste cliente neste dia.</p>}
+                    {rows.map(({ m, x }) => <LinhaMot key={m.id} m={m} e={e} x={x} r={rIdx++} d={d} />)}
+                    {!fMot && livres.length > 0 && (
+                      <details style={{ borderTop: '1px solid var(--line)', paddingTop: 10 }}>
+                        <summary className="small" style={{ cursor: 'pointer' }}><Icon n="plus" size={12} /> Distribuir para outro motorista</summary>
+                        <div className="row" style={{ gap: 8, flexWrap: 'wrap', marginTop: 8 }}>
+                          {livres.map((m) => <button key={m.id} className="btn sm" onClick={() => act.contarCarga(d, m.id, e.id, { saiu: 0 })}>{m.nome}</button>)}
+                        </div>
+                      </details>
+                    )}
+                  </>
+                ) : (
+                  <>
+                    {porMot.length === 0 ? <p className="muted small" style={{ padding: '10px 0' }}>Nada lançado nesta quinzena.</p> : (
+                      <div className="tbl-wrap"><table className="tbl"><thead><tr><th>Motorista</th><th className="r">Saiu</th><th className="r">Entregues</th><th className="r">Voltaram</th></tr></thead><tbody>
+                        {porMot.map((x) => <tr key={x.m.id}><td><b>{x.m.nome}</b></td><td className="r">{num(x.saiu)}</td><td className="r up">{num(x.ent)}</td><td className="r">{x.base ? <b className="warn">{num(x.base)}</b> : ''}</td></tr>)}
+                      </tbody></table></div>
+                    )}
+                    {porData.length > 0 && (
+                      <details style={{ marginTop: 10 }}>
+                        <summary className="small" style={{ cursor: 'pointer' }}>Dia a dia</summary>
+                        <div className="tbl-wrap"><table className="tbl" style={{ marginTop: 6 }}><thead><tr><th>Dia</th><th className="r">Saiu</th><th className="r">Entregues</th><th className="r">Voltaram</th></tr></thead><tbody>
+                          {porData.map((x) => <tr key={x.dd} style={{ cursor: 'pointer' }} onClick={() => { irDia(x.dd); setModo('dia'); }} title="Abrir este dia"><td>{dataBR(x.dd).slice(0, 5)} <span className="muted small">{diaSemana(x.dd)}</span></td><td className="r">{num(x.saiu)}</td><td className="r up">{num(x.ent)}</td><td className="r">{x.base ? <b className="warn">{num(x.base)}</b> : ''}</td></tr>)}
+                        </tbody></table></div>
+                      </details>
+                    )}
+                  </>
                 )}
               </div>
             );
           })}
         </div>
-
-        {somaQ.some((n) => n) && (
-          <div className="card">
-            <div className="row" style={{ gap: 14, flexWrap: 'wrap', alignItems: 'baseline' }}>
-              <b className="small">Soma da quinzena{fMot ? ` de ${nomeM(fMot)}` : ''} ({dataBR(q.ini).slice(0, 5)} a {dataBR(q.fim).slice(0, 5)})</b>
-              {emps.map((e, i) => (somaQ[i] ? <span key={e.id} className="small"><span className="muted">{e.nome}</span> <b>{num(somaQ[i])}</b></span> : null))}
-              <span className="small"><span className="muted">Total</span> <b>{num(somaQ.reduce((a, b) => a + b, 0))}</b></span>
-            </div>
-          </div>
-        )}
 
         <div className="card">
           <h2 style={{ marginBottom: 10 }}>Tratar o que ficou em base</h2>
@@ -252,6 +310,7 @@ export default function Contagem({ ir }) {
           )}
           <p className="small muted" style={{ marginTop: 10 }}><b>Reentregar</b> soma o pacote na carga (“saiu”) do dia indicado, para o mesmo motorista e cliente. <b>Devolvido / baixa por avaria</b> só fecha. Só pacote entregue paga o motorista. Errou o clique? Use <b>Desfazer</b>.</p>
         </div>
+        <Entrada aberto={entrada.aberto} fechar={() => setEntrada({ aberto: false, empresaId: '' })} empresas={emps} empresaId={entrada.empresaId} />
       </>
     );
   };
