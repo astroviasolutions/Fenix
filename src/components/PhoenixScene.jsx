@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef } from 'react';
 import { Canvas, useFrame, useLoader, useThree } from '@react-three/fiber';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
-import { AdditiveBlending, BufferAttribute, BufferGeometry, Color } from 'three';
+import { AdditiveBlending, BufferAttribute, BufferGeometry, Color, Euler, Quaternion } from 'three';
 import { clone as clonarSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import gsap from 'gsap';
 
@@ -22,12 +22,29 @@ function Fenix({ ctl, reduzido, onPronto }) {
     return m;
   }, [scene]);
 
+  /* asas: o modelo é um rig humanoide, então os braços são as asas. Cada osso recebe uma rotação extra sobre a pose original,
+     com defasagem do ombro à ponta (a onda que viaja pela asa, como bater de verdade) */
+  const asas = useMemo(() => {
+    const osso = (n) => { const o = modelo.getObjectByName(`mixamorig${n}`); return o ? { o, q0: o.quaternion.clone() } : null; };
+    const lado = (L, sinal) => [['Shoulder', 0.35, 0], ['Arm', 1, 0.28], ['ForeArm', 0.8, 0.6], ['Hand', 0.7, 0.95]].map(([n, amp, atraso]) => ({ b: osso(`${L}${n}`), amp, atraso, sinal })).filter((x) => x.b);
+    return { ossos: [...lado('Left', 1), ...lado('Right', -1)], corpo: [osso('Spine'), osso('Spine1'), osso('Spine2')].filter(Boolean), cabeca: osso('Head'), pescoco: osso('Neck') };
+  }, [modelo]);
+  const tmp = useMemo(() => ({ q: new Quaternion(), e: new Euler() }), []);
+  const aplicar = (b, x, y, z) => { tmp.e.set(x, y, z); tmp.q.setFromEuler(tmp.e); b.o.quaternion.copy(b.q0).multiply(tmp.q); };
+
   useFrame((s, dtReal) => {
     const dt = Math.min(dtReal, 0.05), t = s.clock.elapsedTime;
+    if (!reduzido) {
+      /* batida lenta (≈ 4 s por ciclo) com intensidade que respira; no "voo" do login bate mais forte e rápido */
+      const forca = 0.32 * (0.85 + 0.15 * Math.sin(t * 0.37)) * (1 + ctl.voo * 1.6), vel = 1.55 * (1 + ctl.voo * 1.4);
+      for (const { b, amp, atraso, sinal } of asas.ossos) aplicar(b, 0, 0, sinal * Math.sin(t * vel - atraso) * forca * amp);
+      asas.corpo.forEach((b, i) => aplicar(b, Math.sin(t * 1.55 - 0.2 * i) * 0.025, 0, 0));
+      if (asas.pescoco) aplicar(asas.pescoco, Math.sin(t * 0.9) * 0.03 + ctl.olhar[1] * 0.1, ctl.olhar[0] * 0.18, 0);
+    }
     ctl.olhar[0] += (ctl.alvo[0] - ctl.olhar[0]) * Math.min(1, dt * 3);
     ctl.olhar[1] += (ctl.alvo[1] - ctl.olhar[1]) * Math.min(1, dt * 3);
     const r = g.current;
-    const flutua = reduzido ? 0 : Math.sin(t * 1.3) * 0.025;
+    const flutua = reduzido ? 0 : Math.sin(t * 1.55 - 0.9) * 0.045; /* sobe um pouco depois da batida, como o corpo reagindo ao ar */
     r.position.set(ctl.voo * 0.6, flutua - 0.2 + ctl.voo * 1.6, ctl.voo * 1.4);
     r.rotation.set(-0.08 + ctl.olhar[1] * 0.12 - ctl.voo * 0.5, -0.45 + ctl.olhar[0] * 0.5 + Math.sin(t * 0.5) * 0.05 + ctl.voo * 0.9, Math.sin(ctl.susto * 40) * 0.05 * (1 - ctl.susto));
     const k = 1.3 * (1 + ctl.voo * 0.6);
