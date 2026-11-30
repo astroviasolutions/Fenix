@@ -53,13 +53,13 @@ button { font: inherit; color: inherit; }
 .rail button:hover { transform: scale(1.12); }
 .rail button.on { background: var(--rail-on); color: var(--rail-on-tx); }
 .rail .lbl { display: none; }
-.rail.open { width: 190px; align-items: stretch; padding: 10px 12px; }
+.rail.open { width: 236px; align-items: stretch; padding: 10px 12px; }
 .rail.open .logo { align-self: center; }
 .rail.open button { width: auto; height: 44px; border-radius: 22px; display: flex; align-items: center; justify-content: flex-start; gap: 12px; padding: 0 12px; font: 600 14px var(--f2); }
 .rail.open button:hover { transform: none; background: var(--rail-on); color: var(--rail-on-tx); }
 .rail.open .lbl { display: inline; white-space: nowrap; }
 .rail, .main { transition: width 0.25s var(--spring), margin-left 0.25s var(--spring); }
-.main.menu-aberto { margin-left: 224px; }
+.main.menu-aberto { margin-left: 270px; }
 .main { margin-left: 100px; padding: 26px 30px 48px; max-width: 1560px; }
 .head { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; margin-bottom: 22px; flex-wrap: wrap; }
 .head h1 {

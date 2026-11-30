@@ -41,7 +41,7 @@ export default function Comissao() {
     return gerarPdf({ titulo: 'Fechamento do mês', subtitulo: `${dataBR(q1.ini)} a ${dataBR(q2.fim)}`, colunas, linhas: linhasPdf(juntos), resumo: resumoDe(juntos), arquivo: `fechamento-mes-${q1.ini.slice(0, 7)}.pdf` });
   };
 
-  if (!S.paradas.length && !S.motoristas.some((m) => m.tipo === 'fixo')) return <div className="card"><Vazio titulo="Sem comissões ainda" texto="As comissões aparecem quando houver entregas baixadas pelos motoristas." /></div>;
+  if (!S.paradas.length && !(S.contagens || []).length && !S.motoristas.some((m) => m.tipo === 'fixo')) return <div className="card"><Vazio titulo="Sem comissões ainda" texto="As comissões aparecem quando houver pacotes entregues lançados na Contagem." /></div>;
 
   return (
     <div className="stack">

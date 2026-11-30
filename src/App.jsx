@@ -18,15 +18,16 @@ const Ajustes = lazy(() => import('./views/Ajustes.jsx'));
 
 const NAV = [
   ['painel', 'Painel', 'Como está a operação hoje', 'home', Painel],
-  ['romaneio', 'Cargas', 'Importe o romaneio do parceiro (PDF ou Excel) ou lance à mão', 'upload', Romaneio],
-  ['contagem', 'Contagem', 'Pacotes por dia, motorista e parceiro (a planilha de controle)', 'grid', Contagem],
-  ['entregas', 'Entregas', 'Todas as paradas e o que já foi baixado', 'box', Entregas],
-  ['motorista', 'Motorista', 'Como o motorista vê e dá baixa no celular', 'truck', Motorista],
+  ['contagem', 'Contagem', 'Onde tudo é lançado: pacotes que saíram, entregues e o que ficou em base', 'grid', Contagem],
   ['comissao', 'Comissão', 'Acerto quinzenal dos motoristas, com vales e descontos', 'percent', Comissao],
   ['resultado', 'Resultado', 'Entradas, saídas e sobra de cada quinzena', 'chart', Resultado],
   ['caixa', 'Caixa', 'Entradas, saídas e previsão', 'wallet', Caixa],
-  ['rastreador', 'Rastreador', 'Veículos e integração com rastreamento', 'pin', Rastreador],
   ['ajustes', 'Ajustes', 'Motoristas, parceiros, fixas e impostos', 'sliders', Ajustes],
+  /* opcionais: só para quem sobe romaneios e usa a bipagem no celular */
+  ['romaneio', 'Cargas (opcional)', 'Opcional: suba o romaneio do parceiro (PDF ou Excel) para ter endereços e entregas por parada', 'upload', Romaneio],
+  ['entregas', 'Entregas (opcional)', 'Opcional: todas as paradas das cargas importadas e o que já foi baixado', 'box', Entregas],
+  ['motorista', 'Motorista (opcional)', 'Opcional: como o motorista vê e dá baixa no celular', 'truck', Motorista],
+  ['rastreador', 'Rastreador (opcional)', 'Veículos e integração com rastreamento', 'pin', Rastreador],
 ];
 const K_SESSAO = 'fenix_sessao';
 const K_ABA = 'fenix_aba';
@@ -50,7 +51,7 @@ export default function App() {
   const [sessao, setSessao] = useState(undefined);
   const [pronto, setPronto] = useState(!temServidor);
   const [erroNuvem, setErroNuvem] = useState('');
-  const [aba, setAba] = useState(() => { try { return localStorage.getItem(K_ABA) || 'painel'; } catch { return 'painel'; } });
+  const [aba, setAba] = useState(() => { try { return localStorage.getItem(K_ABA) || 'contagem'; } catch { return 'painel'; } });
 
   useEffect(() => {
     (async () => {

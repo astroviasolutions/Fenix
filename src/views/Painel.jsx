@@ -11,6 +11,7 @@ export default function Painel({ ir }) {
   const [mot, setMot] = useState('');
   const mudar = (v) => { setPer(v); try { localStorage.setItem('fenix_per', v); } catch { /* ok */ } };
 
+  const MOTIVOS_NOME = { avaria: 'Avaria', devolucao: 'Devolução', endereco: 'Endereço incorreto', ausente: 'Cliente ausente', outro: 'Outro' };
   const h = hoje();
   const P = useMemo(() => periodo(per), [per]);
   const f = { empresaId: emp, motoristaId: mot };
@@ -20,9 +21,9 @@ export default function Painel({ ir }) {
   const abertas = useMemo(() => comissoesAbertas(S), [S]);
   const semMotorista = useMemo(() => S.paradas.filter((p) => !p.motoristaId && p.status === 'pendente').length, [S.paradas]);
 
-  if (!S.romaneios.length) {
-    return <div className="card"><Vazio titulo="Nada por aqui ainda" texto="Importe o primeiro romaneio para o painel ganhar vida, ou carregue os dados fictícios em Ajustes.">
-      <div className="row" style={{ justifyContent: 'center' }}><button className="btn ac" onClick={() => ir('romaneio')}><Icon n="upload" size={18} /> Importar romaneio</button></div>
+  if (!S.romaneios.length && !(S.contagens || []).length) {
+    return <div className="card"><Vazio titulo="Nada por aqui ainda" texto="Lance a primeira contagem para o painel ganhar vida, ou carregue os dados fictícios em Ajustes.">
+      <div className="row" style={{ justifyContent: 'center' }}><button className="btn ac" onClick={() => ir('contagem')}><Icon n="grid" size={18} /> Ir para a Contagem</button></div>
     </Vazio></div>;
   }
 
@@ -52,7 +53,7 @@ export default function Painel({ ir }) {
 
   const pdf = () => gerarPdf({
     titulo: 'Relatório do painel', subtitulo: `${dataBR(P.ini)} a ${dataBR(P.fim)}`, arquivo: `painel-${P.ini}-${P.fim}.pdf`,
-    resumo: [['Pacotes entregues', num(M.entregues)], ['Entregas no prazo', pct(noPrazo)], ['Ocorrências', pct(ocorr)], ['Receita das parceiras', M.semTarifa ? 'tarifa não informada' : brl(M.receita)], ['Custo com motoristas', brl(custo.total)]],
+    resumo: [['Pacotes entregues', num(M.entregues)], ...(M.entreguesBipadas ? [['Entregas no prazo', pct(noPrazo)]] : [['Pacotes que saíram', num(M.saiu)]]), ['Em base / ocorrências', pct(ocorr)], ['Receita das parceiras', M.semTarifa ? 'tarifa não informada' : brl(M.receita)], ['Custo com motoristas', brl(custo.total)]],
     colunas: ['Motorista', 'Pacotes', 'Taxa de entrega', 'Ocorrências', 'Custo'],
     linhas: ranking.map((r) => [r.nome, num(r.entregues), pct(r.taxa), num(r.ocorrencias), brl(r.custo)]),
   });
@@ -99,8 +100,10 @@ export default function Painel({ ir }) {
       </div>
 
       <div className="grid g4">
-        <div className="card" style={{ '--i': 4 }}><div className="k-l">Entregas no prazo</div><div className="k-v">{M.entregues ? pct(noPrazo) : '—'}</div><div className="k-s">{num(M.foraPrazo)} pacote(s) fora do prazo</div></div>
-        <div className="card" style={{ '--i': 5 }}><div className="k-l">Ocorrências</div><div className="k-v">{total ? pct(ocorr) : '—'}</div><div className="k-s">Ausente, recusado, avaria, endereço errado e reagendar.</div></div>
+        {M.entreguesBipadas
+          ? <div className="card" style={{ '--i': 4 }}><div className="k-l">Entregas no prazo</div><div className="k-v">{M.entregues ? pct(noPrazo) : '—'}</div><div className="k-s">{num(M.foraPrazo)} pacote(s) fora do prazo</div></div>
+          : <div className="card" style={{ '--i': 4 }}><div className="k-l">Pacotes que saíram</div><div className="k-v">{M.saiu ? num(M.saiu) : '—'}</div><div className="k-s">{M.saiu ? `${pct(Math.min(M.entregues / M.saiu, 1))} já entregues · ${num(M.emBase)} em base` : 'Lance a carga do dia na Contagem.'}</div></div>}
+        <div className="card" style={{ '--i': 5 }}><div className="k-l">Ocorrências</div><div className="k-v">{total ? pct(ocorr) : '—'}</div><div className="k-s">Em base (não entregues) e ocorrências de cargas: ausente, recusado, avaria, endereço errado e reagendar.</div></div>
         <div className="card" style={{ '--i': 6 }}><div className="k-l">Custo por pacote</div><div className="k-v">{M.entregues ? brl(Math.round(custoPct)) : '—'}</div><div className="k-s">Comissões e despesas pagas ÷ pacotes entregues.</div></div>
         <div className="card" style={{ '--i': 7 }}><div className="k-l">Fôlego de caixa</div><div className="k-v">{folego === null ? '—' : `${folego} dias`}</div><div className="k-s">{saidas30 ? `No ritmo de saída dos últimos 30 dias (${brl(Math.round(saidas30 / 30))} por dia).` : 'Sem saídas nos últimos 30 dias.'}</div></div>
       </div>
@@ -138,7 +141,14 @@ export default function Painel({ ir }) {
         <div className="card" style={{ '--i': 11 }}>
           <h2>Onde está falhando</h2>
           <p className="sub">{num(M.ocorrencias)} pacote(s) com ocorrência no período.</p>
-          {cidades.length ? cidades.map(([c, n]) => (<div className="hbar" key={c}><span>{c}</span><div><i style={{ width: `${(n / maxC) * 100}%` }} /></div><b>{n}</b></div>)) : <p className="muted">Nenhuma ocorrência no período.</p>}
+          {Object.keys(M.motivos).length > 0 && (
+            <div style={{ marginBottom: 12 }}>
+              <p className="small muted" style={{ marginBottom: 6 }}>Em base, por motivo (Contagem)</p>
+              {Object.entries(M.motivos).sort((a, b) => b[1] - a[1]).map(([k, n]) => (<div className="hbar" key={k}><span>{MOTIVOS_NOME[k] || k}</span><div><i style={{ width: `${(n / Math.max(...Object.values(M.motivos))) * 100}%` }} /></div><b>{n}</b></div>))}
+              {M.semMotivo > 0 && <p className="warn small" style={{ marginTop: 6 }}>{num(M.semMotivo)} em base sem motivo informado. <button className="btn sm" onClick={() => ir('contagem')}>Classificar</button></p>}
+            </div>
+          )}
+          {cidades.length ? cidades.map(([c, n]) => (<div className="hbar" key={c}><span>{c}</span><div><i style={{ width: `${(n / maxC) * 100}%` }} /></div><b>{n}</b></div>)) : Object.keys(M.motivos).length ? null : <p className="muted">Nenhuma ocorrência no período.</p>}
         </div>
       </div>
     </div>

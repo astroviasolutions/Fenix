@@ -197,6 +197,19 @@ export function metricas(S, { ini, fim, empresaId = '', motoristaId = '' }) {
   o.entregues = u.total; o.receita = u.receita; o.semTarifa = u.semTarifa; o.porDia = u.porDia; o.divergencias = u.divergencias;
   for (const k in o.porMotorista) o.porMotorista[k].entregues = 0;
   for (const [id, n] of Object.entries(u.porMotorista)) (o.porMotorista[id] ||= { entregues: 0, ocorrencias: 0 }).entregues = n;
+  /* o que o dono lança na Contagem: saiu × entregues. O que ficou em base (não entregue) conta como ocorrência, com o motivo informado. */
+  o.saiu = 0; o.emBase = 0; o.motivos = {}; o.semMotivo = 0;
+  for (const c of S.contagens || []) {
+    if (c.saiu == null || c.data < ini || c.data > fim) continue;
+    if (empresaId && c.empresaId !== empresaId) continue;
+    if (motoristaId && c.motoristaId !== motoristaId) continue;
+    const falta = Math.max(0, c.saiu - (c.qtd || 0));
+    o.saiu += c.saiu; o.emBase += falta;
+    let classif = 0;
+    for (const [k, v] of Object.entries(c.motivos || {})) { o.motivos[k] = (o.motivos[k] || 0) + v; classif += v; }
+    o.semMotivo += Math.max(0, falta - classif);
+    if (falta) { o.ocorrencias += falta; (o.porMotorista[c.motoristaId || '_'] ||= { entregues: 0, ocorrencias: 0 }).ocorrencias += falta; }
+  }
   return o;
 }
 
