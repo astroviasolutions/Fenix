@@ -292,14 +292,18 @@ async function biparNuvem(codigo) {
   } catch (e) { return { ok: false, motivo: 'erro_rede' }; }
 }
 
+let geracao = 0;   // cada início invalida o anterior (o login pode disparar duas vezes seguidas)
 export async function iniciarNuvem(p) {
   if (!nuvem) return;
   encerrarNuvem();
+  const minha = ++geracao;
   papel = p;
   const c = await sb();
   if (p === 'dono') {
     await carregarTudo();
-    canal = c.channel('paradas-fenix').on('postgres_changes', { event: '*', schema: 'public', table: 'paradas' }, (ev) => {
+    if (minha !== geracao) return;   // um início mais novo assumiu: não cria canal duplicado
+    /* nome único: o Supabase reaproveita o canal de mesmo nome, e adicionar ouvinte depois de subscribe() dá erro */
+    canal = c.channel(`paradas-fenix-${minha}`).on('postgres_changes', { event: '*', schema: 'public', table: 'paradas' }, (ev) => {
       if (ev.eventType === 'DELETE') return setRemoto((s) => ({ ...s, paradas: s.paradas.filter((x) => x.id !== ev.old.id) }));
       const novo = deLinha('paradas', ev.new);
       setRemoto((s) => {
@@ -311,11 +315,12 @@ export async function iniciarNuvem(p) {
     }).subscribe();
   } else {
     await carregarMotorista();
+    if (minha !== geracao) return;
     timer = setInterval(() => carregarMotorista().catch(() => {}), 30000);
   }
 }
 export function encerrarNuvem() {
-  papel = null; clearInterval(timer);
+  geracao++; papel = null; clearInterval(timer);
   if (canal) { sb().then((c) => c.removeChannel(canal)).catch(() => {}); canal = null; }
   if (nuvem) setRemoto(() => vazio());     // nada de dado pessoal na memória depois de sair
 }
