@@ -1,3 +1,4 @@
+import Fechamento from './Fechamento.jsx';
 import { useMemo, useState } from 'react';
 import { agregarPacotes, brl, dataBR, hoje, num, pct, quinzena, quinzenaSeguinte, resultadoQuinzena, rotuloMes, shiftMes } from '../lib.js';
 import { gerarPdf } from '../pdf.js';
@@ -27,33 +28,6 @@ function Coluna({ r }) {
         {r.comb > 0 && <Linha nome="Combustível" valor={r.comb} neg />}
         {r.impostos > 0 && <Linha nome="Impostos" sub={pct(r.impostos / (r.receita || 1))} valor={r.impostos} neg />}
       </div>
-    </div>
-  );
-}
-
-/* Conferência com o parceiro: o que NÓS lançamos × o que o parceiro diz que entregou/vai pagar. */
-function Conferencia({ q }) {
-  const S = useStore();
-  const u = useMemo(() => agregarPacotes(S, { ini: q.ini, fim: q.fim }), [S, q]);
-  const linhas = S.empresas.filter((e) => u.porEmpresa[e.id] || S.conferencias.some((c) => c.ini === q.ini && c.empresaId === e.id));
-  if (!linhas.length) return null;
-  return (
-    <div className="card">
-      <h2>Conferência com os parceiros</h2>
-      <p className="sub">Compare o que você lançou com o número que o parceiro informa. A diferença, depois do ajuste, é o que falta acertar.</p>
-      <div className="tbl-wrap"><table className="tbl grade"><thead><tr><th>Parceiro</th><th className="r">Lançado</th><th className="r">Informado pelo parceiro</th><th className="r">Diferença</th><th className="r">Ajuste</th><th className="r">Falta</th></tr></thead><tbody>
-        {linhas.map((e) => {
-          const c = S.conferencias.find((x) => x.ini === q.ini && x.empresaId === e.id);
-          const lanc = u.porEmpresa[e.id] || 0, inf = c?.informado ?? null, aj = c?.ajuste || 0;
-          const dif = inf == null ? null : inf - lanc;
-          const num_ = (v) => (v === '' ? null : parseInt(v, 10));
-          return (<tr key={e.id}><td><b>{e.nome}</b></td><td className="r">{num(lanc)}</td>
-            <td className="r"><input className="cel" inputMode="numeric" key={`i${inf}`} defaultValue={inf ?? ''} onKeyDown={(ev) => ev.key === 'Enter' && ev.currentTarget.blur()} onBlur={(ev) => { const n = num_(ev.target.value.trim()); if (n !== inf && !Number.isNaN(n)) act.conferir(q.ini, e.id, { informado: n }); }} /></td>
-            <td className={`r ${dif ? (dif > 0 ? 'up' : 'down') : ''}`}>{dif == null ? '—' : (dif > 0 ? '+' : '') + num(dif)}</td>
-            <td className="r"><input className="cel" inputMode="numeric" key={`a${aj}`} defaultValue={aj || ''} onKeyDown={(ev) => ev.key === 'Enter' && ev.currentTarget.blur()} onBlur={(ev) => { const n = parseInt(ev.target.value.trim() || '0', 10); if (n !== aj && !Number.isNaN(n)) act.conferir(q.ini, e.id, { ajuste: n }); }} /></td>
-            <td className="r"><b>{dif == null ? '—' : (dif - aj === 0 ? <span className="up">ok</span> : num(dif - aj))}</b></td></tr>);
-        })}
-      </tbody></table></div>
     </div>
   );
 }
@@ -90,8 +64,8 @@ export default function Resultado() {
       {vazio ? <div className="card"><Vazio titulo="Sem movimento neste mês" texto="O resultado aparece quando houver pacotes lançados em Contagem ou bipados pelos motoristas." /></div> : (
         <div className="grid g2"><Coluna r={r1} /><Coluna r={r2} /></div>
       )}
-      <Conferencia q={q1} />
-      <Conferencia q={q2} />
+      <Fechamento q={q1} />
+      <Fechamento q={q2} />
     </div>
   );
 }

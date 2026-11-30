@@ -120,6 +120,17 @@ export const matrizDoTexto = (t) => String(t).replace(/\r/g, '').split('\n').fil
 const inteiro = (v) => { const s = String(v ?? '').trim().replace(/\s/g, ''); if (!s || !/^-?\d+([.,]\d+)?$/.test(s)) return null; return Math.round(parseFloat(s.replace(',', '.'))); };
 export const numeroOuNulo = inteiro;
 
+/* Nome do parceiro na planilha → parceiro cadastrado. Ignora o sufixo "ROM" (ANJ ROM, IMILE ROM) e aceita a abreviação
+   (ANJ = Anjun), com no mínimo 3 letras para não casar coisa errada. Devolve o id ou null. */
+const semRom = (n) => norm(n).replace(/\s*\brom$/, '').trim();
+export function casarParceiro(nome, empresas) {
+  const t = semRom(nome);
+  if (!t) return null;
+  const e = empresas.find((x) => semRom(x.nome) === t) || (t.length >= 3 ? empresas.find((x) => { const n = semRom(x.nome); return n.startsWith(t) || (n.length >= 3 && t.startsWith(n)); }) : null);
+  return e?.id || null;
+}
+export const nomeLimpoParceiro = (nome) => String(nome).trim().replace(/\s+/g, ' ').replace(/\s*\brom$/i, '');
+
 /* dd/mm, dd/mm/aaaa, aaaa-mm-dd ou só o dia (1–31, dentro do mês de referência) → ISO */
 export function dataDoTexto(t, refIso) {
   const s = String(t ?? '').trim();
@@ -157,7 +168,7 @@ export function lerBlocoColado(matriz, empresas, quinz) {
    Aceita: cabeçalho com nomes dos parceiros (ou colunas na ordem dos parceiros), coluna de DATA (opcional; sem ela vale `dataPadrao`)
    e coluna de MOTORISTA (opcional; sem ela vale `motPadrao`). O nome do motorista é reconhecido em qualquer uma das duas primeiras colunas. */
 export function lerColadoGeral(matriz, empresas, motoristas, { dataPadrao, motPadrao = '' }) {
-  const nEmp = (c) => empresas.find((e) => norm(e.nome) === norm(c))?.id || null;
+  const nEmp = (c) => casarParceiro(c, empresas);
   const nMot = (c) => { const t = norm(c); if (t.length < 3 || /^-?\d+([.,]\d+)?$/.test(t)) return null; return (motoristas.find((m) => norm(m.nome) === t) || (t.length >= 4 ? motoristas.find((m) => norm(m.nome).includes(t) || t.includes(norm(m.nome))) : null))?.id || null; };
   let cab = null, ini = 0, colMot = -1, colData = -1;
   for (let i = 0; i < Math.min(matriz.length, 4); i++) {

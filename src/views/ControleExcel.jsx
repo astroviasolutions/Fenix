@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { tituloBR } from '../leitor/campos.js';
-import { classificar, exportarControle, lerColadoGeral, matrizDoTexto } from '../controle.js';
+import { casarParceiro, classificar, exportarControle, lerColadoGeral, matrizDoTexto, nomeLimpoParceiro } from '../controle.js';
 import { acertoQuinzena, agregarPacotes, brl, dataBR, norm, num, quinzena, uid } from '../lib.js';
 import { act, getState, useStore } from '../store.js';
 import { Icon, Modal } from '../ui.jsx';
@@ -101,15 +101,15 @@ export function ImportarPlanilha({ aberto, fechar, arquivoInicial }) {
     const usar = abas.filter((a) => a.usar);
     const est = getState();
     const mot = new Map(est.motoristas.map((m) => [norm(m.nome), m.id])), emp = new Map(est.empresas.map((e) => [norm(e.nome), e.id]));
-    const itens = usar.flatMap((a) => a.lancamentos.map((l) => ({ data: l.data, motoristaId: mot.get(norm(a.nome)) || `novo:${a.nome}`, empresaId: emp.get(norm(l.parceiro)) || `novo:${l.parceiro}`, qtd: l.qtd })));
+    const itens = usar.flatMap((a) => a.lancamentos.map((l) => ({ data: l.data, motoristaId: mot.get(norm(a.nome)) || `novo:${a.nome}`, empresaId: emp.get(norm(l.parceiro)) || casarParceiro(l.parceiro, est.empresas) || `novo:${nomeLimpoParceiro(l.parceiro)}`, qtd: l.qtd })));
     const novosMot = usar.filter((a) => !mot.has(norm(a.nome))).map((a) => a.nome);
-    const novosEmp = [...new Set(usar.flatMap((a) => a.lancamentos.map((l) => l.parceiro)).filter((n) => !emp.has(norm(n))))];
+    const novosEmp = [...new Set(usar.flatMap((a) => a.lancamentos.map((l) => l.parceiro)).filter((n) => !emp.has(norm(n)) && !casarParceiro(n, est.empresas)).map(nomeLimpoParceiro))];
     setConfirma({ tipo: 'controle', im: impacto(est.contagens, itens), novosMot, novosEmp, n: usar.length, pacotes: itens.reduce((t, i) => t + i.qtd, 0) });
   }
   function importarControle() {
     const usar = abas.filter((a) => a.usar);
     const emp = new Map(getState().empresas.map((e) => [norm(e.nome), e.id]));
-    const ensureEmp = (nome) => { const k = norm(nome); if (!emp.has(k)) emp.set(k, act.add('empresas', { nome: tituloBR(nome.trim().replace(/\s+/g, ' ')), tarifa: 0, prazoDias: 1 })); return emp.get(k); };
+    const ensureEmp = (nome) => { const k = norm(nome); if (!emp.has(k)) emp.set(k, casarParceiro(nome, getState().empresas) || act.add('empresas', { nome: tituloBR(nomeLimpoParceiro(nome)), tarifa: 0, prazoDias: 1 })); return emp.get(k); };
     const itens = [], ids = {};
     for (const a of usar) {
       let mid = getState().motoristas.find((m) => norm(m.nome) === norm(a.nome))?.id;

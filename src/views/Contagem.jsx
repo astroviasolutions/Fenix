@@ -5,6 +5,7 @@ import { temServidor } from '../auth.js';
 import { Chips, Icon, Vazio } from '../ui.jsx';
 import { numeroOuNulo } from '../controle.js';
 import { Ferramentas, ImportarPlanilha } from './ControleExcel.jsx';
+import Fechamento from './Fechamento.jsx';
 
 const MOTIVOS = [['avaria', 'Avaria'], ['devolucao', 'Devolução'], ['endereco', 'Endereço incorreto'], ['ausente', 'Cliente ausente'], ['outro', 'Outro']];
 const DIAS = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
@@ -103,6 +104,7 @@ export default function Contagem() {
     const salvar = (m, e, patch) => act.contarCarga(d, m.id, e.id, patch);
     const mNovo = S.motoristas.find((m) => m.id === novo.m) || S.motoristas[0], eNovo = emps.find((e) => e.id === novo.e) || emps[0];
     const adicionar = () => { const n = numeroOuNulo(novo.saiu); if (n == null || n < 0) return; salvar(mNovo, eNovo, { saiu: n }); setNovo({ ...novo, saiu: '' }); };
+    const somaQ = emps.map((e) => lista(q.ini, q.fim).reduce((t, dd) => t + S.motoristas.reduce((a, m) => a + (get(dd, m.id, e.id)?.manual || 0), 0), 0));
     const todas = [];
     for (const c of S.contagens || []) for (const o of c.ocorrencias || []) todas.push({ c, o });
     todas.sort((a, b) => a.c.data.localeCompare(b.c.data));
@@ -129,6 +131,16 @@ export default function Contagem() {
             <p className="small" style={{ marginTop: 10 }}>Em base: {MOTIVOS.filter(([k]) => tMot[k]).map(([k, nome]) => <span key={k} style={{ marginRight: 14 }}><b>{num(tMot[k])}</b> {nome.toLowerCase()}</span>)}{tSem > 0 && <span className="warn"><b>{num(tSem)}</b> sem motivo informado</span>}</p>
           )}
         </div>
+
+        {somaQ.some((n) => n) && (
+          <div className="card">
+            <div className="row" style={{ gap: 14, flexWrap: 'wrap', alignItems: 'baseline' }}>
+              <b className="small">Soma da quinzena ({dataBR(q.ini).slice(0, 5)} a {dataBR(q.fim).slice(0, 5)})</b>
+              {emps.map((e, i) => (somaQ[i] ? <span key={e.id} className="small"><span className="muted">{e.nome}</span> <b>{num(somaQ[i])}</b></span> : null))}
+              <span className="small"><span className="muted">Total</span> <b>{num(somaQ.reduce((a, b) => a + b, 0))}</b></span>
+            </div>
+          </div>
+        )}
 
         <div className="card">
           <h2 style={{ marginBottom: 10 }}>1. Quantos pacotes saíram</h2>
@@ -223,13 +235,20 @@ export default function Contagem() {
       return { saiu: tem ? saiu : null, base: tem ? base : null };
     };
     return (
+      <>
       <div className="card">
-        <div className="row between" style={{ marginBottom: 12, flexWrap: 'wrap', gap: 10 }}>
+        <div className="row between" style={{ flexWrap: 'wrap', gap: 10 }}>
           <div className="row">
             <button className="btn icon" onClick={() => setQ(quinzenaAnterior(q))} aria-label="Quinzena anterior"><Icon n="left" /></button>
             <b style={{ font: 'italic 800 22px var(--f1)' }}>{dataBR(q.ini)} a {dataBR(q.fim)}</b>
             <button className="btn icon" onClick={() => setQ(quinzenaSeguinte(q))} aria-label="Próxima quinzena"><Icon n="right" /></button>
           </div>
+        </div>
+      </div>
+      <Fechamento q={q} />
+      <div className="card">
+        <div className="row between" style={{ marginBottom: 12, flexWrap: 'wrap', gap: 10 }}>
+          <b>Planilha de cada motorista</b>
           <Chips valor={mot.id} onChange={setMotId} opcoes={S.motoristas.map((m) => [m.id, m.nome])} />
         </div>
         <div className="tbl-wrap"><table className="tbl grade"><thead><tr><th>Data</th>{emps.map((e) => <th key={e.id} className="r">{e.nome}</th>)}<th className="r">Entregues</th><th className="r">Saiu</th><th className="r">Em base</th></tr></thead><tbody>
@@ -249,6 +268,7 @@ export default function Contagem() {
         </tfoot></table></div>
         <p className="small muted" style={{ marginTop: 10 }}>Resumo calculado. Clique num dia para lançar ou corrigir.</p>
       </div>
+      </>
     );
   };
 
