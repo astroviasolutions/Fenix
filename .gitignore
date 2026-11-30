@@ -3,6 +3,7 @@ dist
 .env
 .env.*
 !.env.example
+!.env.production
 .DS_Store
 
 # Modelo original da pantera (fonte pesada; o otimizado fica em public/models)
