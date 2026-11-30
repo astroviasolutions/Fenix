@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { Fragment, useMemo, useState } from 'react';
 import { addDias, brl, dataBR, hoje, num, pacotesPeriodo, quinzena, quinzenaAnterior, quinzenaSeguinte, valorMotorista } from '../lib.js';
 import { act, useStore } from '../store.js';
 import { temServidor } from '../auth.js';
@@ -6,6 +6,7 @@ import { Chips, Icon, Vazio } from '../ui.jsx';
 import { matrizDoTexto, numeroOuNulo } from '../controle.js';
 import { Ferramentas, ImportarPlanilha } from './ControleExcel.jsx';
 
+const MOTIVOS = [['avaria', 'Avaria'], ['devolucao', 'Devolução'], ['endereco', 'Endereço incorreto'], ['ausente', 'Cliente ausente'], ['outro', 'Outro']];
 const DIAS = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
 const diaSemana = (d) => DIAS[new Date(d + 'T12:00:00').getDay()];
 const lista = (ini, fim) => { const r = []; for (let d = ini; d <= fim; d = addDias(d, 1)) r.push(d); return r; };
@@ -31,7 +32,8 @@ function Cel({ valor, bipado, diverge, onSave, onPaste, r, c }) {
 export default function Contagem() {
   const S = useStore();
   const [q, setQ] = useState(() => quinzena(hoje()));
-  const [modo, setModo] = useState('motorista');
+  const [modo, setModo] = useState('baixa');
+  const [novo, setNovo] = useState({ m: '', e: '', saiu: '' });
   const [motId, setMotId] = useState('');
   const [dia, setDia] = useState(hoje());
   const [impVazio, setImpVazio] = useState(false);
@@ -65,6 +67,88 @@ export default function Contagem() {
   /* colar um bloco do Excel a partir da célula clicada: linhas = dias (ou motoristas), colunas = parceiros */
   const colarMot = (r0, c0, mx) => act.contarLote(mx.flatMap((linha, i) => linha.flatMap((cel, j) => { const n = numeroOuNulo(cel); const d = dias[r0 + i], e = emps[c0 + j]; return n == null || !d || !e ? [] : [{ data: d, motoristaId: mot.id, empresaId: e.id, qtd: n }]; })));
   const colarDia = (d, r0, c0, mx) => act.contarLote(mx.flatMap((linha, i) => linha.flatMap((cel, j) => { const n = numeroOuNulo(cel); const m = S.motoristas[r0 + i], e = emps[c0 + j]; return n == null || !m || !e ? [] : [{ data: d, motoristaId: m.id, empresaId: e.id, qtd: n }]; })));
+
+  /* ---- baixa do dia: quanto saiu com cada motorista, quanto já foi entregue e quanto falta ---- */
+  const baixaDia = () => {
+    const d = dia < q.ini || dia > q.fim ? q.ini : dia;
+    const linhas = [];
+    for (const m of S.motoristas) for (const e of emps) { const x = get(d, m.id, e.id); if (x && (x.saiu != null || x.qtd > 0)) linhas.push({ m, e, x }); }
+    const tSaiu = linhas.reduce((t, l) => t + (l.x.saiu || 0), 0);
+    const tEnt = linhas.reduce((t, l) => t + (l.x.qtd || 0), 0);
+    const tFalta = linhas.reduce((t, l) => t + (l.x.saiu != null ? Math.max(0, l.x.saiu - (l.x.qtd || 0)) : 0), 0);
+    const pct = tSaiu ? Math.min(100, Math.round((tEnt / tSaiu) * 100)) : 0;
+    const somaMot = (mt) => Object.values(mt || {}).reduce((t, v) => t + (v || 0), 0);
+    const tMot = Object.fromEntries(MOTIVOS.map(([k]) => [k, linhas.reduce((t, l) => t + (l.x.motivos?.[k] || 0), 0)]));
+    const tSemMotivo = linhas.reduce((t, l) => t + (l.x.saiu != null ? Math.max(0, l.x.saiu - (l.x.qtd || 0) - somaMot(l.x.motivos)) : 0), 0);
+    const salvar = (m, e, patch) => act.contarCarga(d, m.id, e.id, patch);
+    const mNovo = S.motoristas.find((m) => m.id === novo.m) || S.motoristas[0], eNovo = emps.find((e) => e.id === novo.e) || emps[0];
+    const adicionar = () => { const n = numeroOuNulo(novo.saiu); if (n == null || n < 0 || !mNovo || !eNovo) return; salvar(mNovo, eNovo, { saiu: n }); setNovo({ ...novo, saiu: '' }); };
+    return (
+      <div className="card">
+        <div className="row" style={{ marginBottom: 12, flexWrap: 'wrap', gap: 12 }}>
+          <label className="f">Dia<input className="inp" type="date" min={q.ini} max={q.fim} value={d} onChange={(e) => setDia(e.target.value)} /></label>
+          <div className="row" style={{ gap: 18, flexWrap: 'wrap' }}>
+            <span><span className="small muted">Saíram</span><br /><b style={{ font: 'italic 800 26px var(--f1)' }}>{num(tSaiu)}</b></span>
+            <span><span className="small muted">Entregues</span><br /><b className="up" style={{ font: 'italic 800 26px var(--f1)' }}>{num(tEnt)}</b></span>
+            <span><span className="small muted">Em base (não entregues)</span><br /><b className={tFalta ? 'warn' : 'up'} style={{ font: 'italic 800 26px var(--f1)' }}>{num(tFalta)}</b></span>
+            <span><span className="small muted">Concluído</span><br /><b style={{ font: 'italic 800 26px var(--f1)' }}>{pct}%</b></span>
+          </div>
+        </div>
+        {tFalta > 0 && (
+          <p className="small" style={{ marginBottom: 10 }}>Em base: {MOTIVOS.filter(([k]) => tMot[k]).map(([k, nome]) => <span key={k} style={{ marginRight: 14 }}><b>{num(tMot[k])}</b> {nome.toLowerCase()}</span>)}{tSemMotivo > 0 && <span className="warn"><b>{num(tSemMotivo)}</b> sem motivo informado</span>}</p>
+        )}
+        {linhas.length === 0 ? <p className="muted">Nenhuma carga lançada neste dia. Use o formulário abaixo: escolha o motorista, o parceiro e quantos pacotes saíram.</p> : (
+          <div className="tbl-wrap"><table className="tbl grade"><thead><tr><th>Motorista</th><th>Parceiro</th><th className="r">Saiu</th><th className="r">Entregues</th><th>Dar baixa</th><th className="r">Falta</th><th style={{ minWidth: 90 }}>Andamento</th></tr></thead><tbody>
+            {linhas.map(({ m, e, x }, ri) => {
+              const ent = x.qtd || 0, saiu = x.saiu, falta = saiu != null ? saiu - ent : null;
+              const p = saiu ? Math.min(100, Math.round((ent / saiu) * 100)) : 0;
+              const mv = x.motivos || {}, semMotivo = saiu != null ? Math.max(0, saiu - ent - somaMot(mv)) : 0;
+              return (
+                <Fragment key={`${m.id}|${e.id}`}>
+                <tr><td><b>{m.nome}</b></td><td>{e.nome}</td>
+                  <td className="r"><Cel r={ri} c={0} onPaste={() => {}} valor={saiu} onSave={(n) => salvar(m, e, { saiu: n })} /></td>
+                  <td className="r"><Cel r={ri} c={1} onPaste={() => {}} valor={x.manual} bipado={x.bipado} diverge={x.diverge} onSave={(n) => salvar(m, e, { qtd: n })} /></td>
+                  <td><div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
+                    <button className="btn sm" onClick={() => salvar(m, e, { qtd: Math.max(0, ent - 1) })} aria-label="Desfazer uma entrega" title="Desfazer 1">−1</button>
+                    <button className="btn sm ac" onClick={() => salvar(m, e, { qtd: ent + 1 })}>+1</button>
+                    <button className="btn sm" onClick={() => salvar(m, e, { qtd: ent + 5 })}>+5</button>
+                    {saiu != null && falta > 0 && <button className="btn sm" onClick={() => salvar(m, e, { qtd: saiu })}><Icon n="check" size={14} /> Tudo</button>}
+                  </div></td>
+                  <td className="r">{falta == null ? <span className="muted small">sem carga</span> : falta > 0 ? <b className="warn">{num(falta)}</b> : falta === 0 ? <span className="up">✔ 0</span> : <span className="warn small">{num(-falta)} a mais</span>}</td>
+                  <td>{saiu ? <div style={{ height: 8, borderRadius: 6, background: 'var(--line)', overflow: 'hidden' }} role="progressbar" aria-valuenow={p} aria-valuemin={0} aria-valuemax={100} aria-label={`${m.nome}, ${e.nome}: ${p}% entregue`}><div style={{ width: `${p}%`, height: '100%', background: p >= 100 ? 'var(--up, #2e9e5b)' : 'var(--ac)' }} /></div> : null}</td></tr>
+                {falta > 0 && (
+                  <tr><td colSpan={7} style={{ paddingTop: 0 }}>
+                    <div className="row" style={{ gap: 12, flexWrap: 'wrap', alignItems: 'center' }}>
+                      <span className="small"><b>{num(falta)}</b> em base · motivo:</span>
+                      {MOTIVOS.map(([k, nome]) => (
+                        <label key={k} className="small row" style={{ gap: 6 }}>{nome}
+                          <input className="inp" inputMode="numeric" defaultValue={mv[k] || ''} key={`${k}-${mv[k] || ''}`} style={{ width: 64, padding: '4px 8px' }} aria-label={`${nome}: quantidade de pacotes (${m.nome}, ${e.nome})`}
+                            onFocus={(ev) => ev.target.select()}
+                            onBlur={(ev) => { const n = numeroOuNulo(ev.target.value.trim()); const v = ev.target.value.trim() === '' ? 0 : n; if (v == null || v < 0) { ev.target.value = mv[k] || ''; return; } if (v !== (mv[k] || 0)) salvar(m, e, { motivos: { ...mv, [k]: v } }); }} />
+                        </label>
+                      ))}
+                      {semMotivo > 0 ? <span className="warn small">faltam classificar {num(semMotivo)}</span> : <span className="up small">✔ todos classificados</span>}
+                    </div>
+                  </td></tr>
+                )}
+                </Fragment>
+              );
+            })}
+          </tbody><tfoot><tr><td colSpan={2}>Total do dia</td><td className="r">{num(tSaiu)}</td><td className="r">{num(tEnt)}</td><td /><td className="r">{num(tFalta)}</td><td /></tr></tfoot></table></div>
+        )}
+        <div className="card" style={{ marginTop: 14, padding: 14 }}>
+          <b>Lançar carga que saiu</b>
+          <div className="row" style={{ marginTop: 8, flexWrap: 'wrap', gap: 10, alignItems: 'flex-end' }}>
+            <label className="f">Motorista<select className="sel" value={mNovo?.id || ''} onChange={(e) => setNovo({ ...novo, m: e.target.value })}>{S.motoristas.map((m) => <option key={m.id} value={m.id}>{m.nome}</option>)}</select></label>
+            <label className="f">Parceiro<select className="sel" value={eNovo?.id || ''} onChange={(e) => setNovo({ ...novo, e: e.target.value })}>{emps.map((e) => <option key={e.id} value={e.id}>{e.nome}</option>)}</select></label>
+            <label className="f">Pacotes que saíram<input className="inp" inputMode="numeric" value={novo.saiu} onChange={(e) => setNovo({ ...novo, saiu: e.target.value })} onKeyDown={(e) => e.key === 'Enter' && adicionar()} style={{ width: 120 }} /></label>
+            <button className="btn ac" onClick={adicionar} disabled={numeroOuNulo(novo.saiu) == null}><Icon n="plus" size={18} /> Lançar</button>
+          </div>
+          <p className="small muted" style={{ marginTop: 8 }}>Depois é só dar baixa com <b>+1</b>, <b>+5</b> ou <b>Tudo</b>, ou digitar o total de entregues. O número de <b>entregues</b> é o que vale para a comissão e o resultado.</p>
+        </div>
+      </div>
+    );
+  };
 
   /* ---- por motorista: uma "aba" da planilha ---- */
   const porMotorista = () => {
@@ -123,7 +207,7 @@ export default function Contagem() {
             <b style={{ font: 'italic 800 24px var(--f1)' }}>{dataBR(q.ini)} a {dataBR(q.fim)}</b>
             <button className="btn icon" onClick={() => setQ(quinzenaSeguinte(q))} aria-label="Próxima quinzena"><Icon n="right" /></button>
           </div>
-          <Chips valor={modo} onChange={setModo} opcoes={[['motorista', 'Por motorista'], ['dia', 'Por dia']]} />
+          <Chips valor={modo} onChange={setModo} opcoes={[['baixa', 'Baixa do dia'], ['motorista', 'Por motorista'], ['dia', 'Por dia']]} />
         </div>
         <Ferramentas q={q} motId={mot?.id} />
         <div className="row" style={{ marginTop: 12, flexWrap: 'wrap', gap: 10 }}>
@@ -132,7 +216,7 @@ export default function Contagem() {
           <Chips valor={S.ajustes.contarPor || 'entregue'} onChange={(v) => act.ajustes({ contarPor: v })} opcoes={[['entregue', 'Entregues'], ['carga', 'Carga distribuída']]} />
         </div>
       </div>
-      {modo === 'motorista' ? porMotorista() : porDia()}
+      {modo === 'baixa' ? baixaDia() : modo === 'motorista' ? porMotorista() : porDia()}
     </div>
     <ImportarPlanilha aberto={impVazio} fechar={() => setImpVazio(false)} />
     </>

@@ -106,7 +106,9 @@ create table if not exists public.contagens (
   data date not null,
   motorista_id uuid not null references public.motoristas(id) on delete cascade,
   empresa_id uuid not null references public.empresas(id) on delete cascade,
-  qtd integer not null,   -- pode ser negativo (acerto/ajuste, como na aba BASE)
+  qtd integer,            -- entregues; pode ser negativo (acerto/ajuste, como na aba BASE); vazio = só a carga foi lançada
+  saiu integer,           -- pacotes que saíram com o motorista (carga do dia); falta = saiu − qtd
+  motivos jsonb,          -- do que ficou em base: { avaria, devolucao, endereco, ausente, outro } = quantidades
   unique (data, motorista_id, empresa_id)
 );
 create index if not exists contagens_data on public.contagens (data);

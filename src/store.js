@@ -53,14 +53,27 @@ export const act = {
   del: (col, id) => setState((s) => ({ ...s, [col]: s[col].filter((x) => x.id !== id) })),
   /* lança (ou apaga, se vazio) a contagem manual de um motorista × parceiro × dia */
   contar: (data, motoristaId, empresaId, qtd) => setState((s) => {
-    const resto = s.contagens.filter((c) => !(c.data === data && c.motoristaId === motoristaId && c.empresaId === empresaId));
-    return { ...s, contagens: qtd === null || qtd === '' || Number.isNaN(qtd) ? resto : [...resto, { id: uid(), data, motoristaId, empresaId, qtd: Math.round(qtd) }] };
+    const mesmo = (c) => c.data === data && c.motoristaId === motoristaId && c.empresaId === empresaId;
+    const ex = s.contagens.find(mesmo), resto = s.contagens.filter((c) => !mesmo(c));
+    const vazio = qtd === null || qtd === '' || Number.isNaN(qtd);
+    if (vazio && ex?.saiu == null) return { ...s, contagens: resto };
+    return { ...s, contagens: [...resto, { id: ex?.id || uid(), data, motoristaId, empresaId, qtd: vazio ? null : Math.round(qtd), saiu: ex?.saiu ?? null, motivos: ex?.motivos ?? null }] };
+  }),
+  /* baixa do dia: grava a carga (saiu) e/ou as entregues (qtd) sem apagar o outro campo. patch: { saiu?, qtd? } (null limpa) */
+  contarCarga: (data, motoristaId, empresaId, patch) => setState((s) => {
+    const mesmo = (c) => c.data === data && c.motoristaId === motoristaId && c.empresaId === empresaId;
+    const ex = s.contagens.find(mesmo), resto = s.contagens.filter((c) => !mesmo(c));
+    const n = (v) => (v === null || v === '' || v === undefined || Number.isNaN(v) ? null : Math.round(v));
+    const mot = 'motivos' in patch ? (Object.values(patch.motivos || {}).some((v) => v > 0) ? Object.fromEntries(Object.entries(patch.motivos).filter(([, v]) => v > 0)) : null) : (ex?.motivos ?? null);
+    const novo = { id: ex?.id || uid(), data, motoristaId, empresaId, qtd: 'qtd' in patch ? n(patch.qtd) : (ex?.qtd ?? null), saiu: 'saiu' in patch ? n(patch.saiu) : (ex?.saiu ?? null), motivos: mot };
+    return { ...s, contagens: novo.qtd == null && novo.saiu == null ? resto : [...resto, novo] };
   }),
   /* vários lançamentos de uma vez: [{ data, motoristaId, empresaId, qtd }] (cola do Excel / importação da planilha) */
   contarLote: (itens) => setState((s) => {
     const novos = new Map(itens.map((i) => [`${i.data}|${i.motoristaId}|${i.empresaId}`, i]));
+    const antigos = new Map(s.contagens.map((c) => [`${c.data}|${c.motoristaId}|${c.empresaId}`, c]));
     const resto = s.contagens.filter((c) => !novos.has(`${c.data}|${c.motoristaId}|${c.empresaId}`));
-    return { ...s, contagens: [...resto, ...[...novos.values()].map((i) => ({ id: uid(), data: i.data, motoristaId: i.motoristaId, empresaId: i.empresaId, qtd: Math.round(i.qtd) }))] };
+    return { ...s, contagens: [...resto, ...[...novos.entries()].map(([k, i]) => ({ id: antigos.get(k)?.id || uid(), data: i.data, motoristaId: i.motoristaId, empresaId: i.empresaId, qtd: Math.round(i.qtd), saiu: antigos.get(k)?.saiu ?? null, motivos: antigos.get(k)?.motivos ?? null }))] };
   }),
   conferir: (ini, empresaId, patch) => setState((s) => {
     const ex = s.conferencias.find((c) => c.ini === ini && c.empresaId === empresaId);
@@ -161,7 +174,7 @@ const TAB = {
   lancamentos: ['id', 'data', 'tipo', 'categoria', 'descricao', 'valor', 'pago', 'venc', 'origem'],
   acertos: ['id', 'motoristaId', 'ini', 'fim', 'descontos', 'aprovadoEm', 'lancId'],
   veiculos: ['id', 'placa', 'motoristaId', 'rastreadorId', 'instalado'],
-  contagens: ['id', 'data', 'motoristaId', 'empresaId', 'qtd'],
+  contagens: ['id', 'data', 'motoristaId', 'empresaId', 'qtd', 'saiu', 'motivos'],
   conferencias: ['id', 'ini', 'empresaId', 'informado', 'ajuste'],
 };
 const ORDEM = Object.keys(TAB);              // pais antes dos filhos
