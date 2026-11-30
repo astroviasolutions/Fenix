@@ -153,6 +153,40 @@ export function lerBlocoColado(matriz, empresas, quinz) {
   return { itens: out, cabecalho: !!cab, semParceiro: [...new Set(semParceiro)].length };
 }
 
+/* Colar do Excel de TODOS os motoristas de uma vez.
+   Aceita: cabeçalho com nomes dos parceiros (ou colunas na ordem dos parceiros), coluna de DATA (opcional; sem ela vale `dataPadrao`)
+   e coluna de MOTORISTA (opcional; sem ela vale `motPadrao`). O nome do motorista é reconhecido em qualquer uma das duas primeiras colunas. */
+export function lerColadoGeral(matriz, empresas, motoristas, { dataPadrao, motPadrao = '' }) {
+  const nEmp = (c) => empresas.find((e) => norm(e.nome) === norm(c))?.id || null;
+  const nMot = (c) => { const t = norm(c); if (t.length < 3 || /^-?\d+([.,]\d+)?$/.test(t)) return null; return (motoristas.find((m) => norm(m.nome) === t) || (t.length >= 4 ? motoristas.find((m) => norm(m.nome).includes(t) || t.includes(norm(m.nome))) : null))?.id || null; };
+  let cab = null, ini = 0, colMot = -1, colData = -1;
+  for (let i = 0; i < Math.min(matriz.length, 4); i++) {
+    const n = matriz[i].map(nEmp);
+    if (n.filter(Boolean).length >= 1) { cab = n; ini = i + 1; colMot = matriz[i].findIndex((c) => /^(motoristas?|nome)$/.test(norm(c))); colData = matriz[i].findIndex((c) => norm(c) === 'data'); break; }
+  }
+  const itens = [], semParceiro = new Set(), semMotorista = new Set(), usados = new Set();
+  matriz.slice(ini).forEach((linha) => {
+    if (!linha.some((c) => String(c ?? '').trim())) return;
+    let cd = colData, cm = colMot, data = cd >= 0 ? dataDoTexto(linha[cd], dataPadrao) : null, mid = cm >= 0 ? nMot(linha[cm]) : null;
+    for (const j of [0, 1]) {
+      if (data == null && j !== cm && !/^\d+$/.test(String(linha[j] ?? '').trim())) { const d = dataDoTexto(linha[j], dataPadrao); if (d) { data = d; cd = j; } }
+      if (mid == null && j !== cd) { const m = nMot(linha[j]); if (m) { mid = m; cm = j; } }
+    }
+    if (!mid && motPadrao) mid = motPadrao;
+    if (!mid) { const nome = String(linha[cm >= 0 ? cm : 0] ?? '').trim(); if (nome && inteiro(nome) == null && !/^(total|soma)/.test(norm(nome))) semMotorista.add(nome); return; }
+    const dia = data || dataPadrao;
+    let k = 0;
+    linha.forEach((cel, j) => {
+      if (j === cd || j === cm) return;
+      const pos = k++;
+      const qtd = inteiro(cel); if (qtd == null) return;
+      const empresaId = cab ? cab[j] : empresas[pos]?.id;
+      if (empresaId) { itens.push({ data: dia, motoristaId: mid, empresaId, qtd }); usados.add(mid); } else if (cab) semParceiro.add(j);
+    });
+  });
+  return { itens, cabecalho: !!cab, semParceiro: semParceiro.size, semMotorista: [...semMotorista], motoristas: usados.size };
+}
+
 /* ============ EXPORTAR no formato da planilha dele ============ */
 const serial = (d) => Math.round((Date.UTC(+d.slice(0, 4), +d.slice(5, 7) - 1, +d.slice(8)) - Date.UTC(1899, 11, 30)) / 864e5);
 

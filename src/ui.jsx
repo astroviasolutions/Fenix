@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { centavos, reais } from './lib.js';
 
 const P = {
@@ -30,7 +31,7 @@ export const Icon = ({ n, size = 22 }) => (
   </svg>
 );
 
-export function Modal({ aberto, fechar, titulo, children, largo }) {
+export function Modal({ aberto, fechar, titulo, children, largo, cheio }) {
   useEffect(() => {
     if (!aberto) return;
     const f = (e) => e.key === 'Escape' && fechar();
@@ -38,13 +39,15 @@ export function Modal({ aberto, fechar, titulo, children, largo }) {
     return () => window.removeEventListener('keydown', f);
   }, [aberto, fechar]);
   if (!aberto) return null;
-  return (
+  /* portal: a janela precisa abrir por cima da página inteira; dentro de um cartão com filtro/blur ela ficava presa e cortada */
+  return createPortal(
     <div className="ovl" onMouseDown={(e) => e.target === e.currentTarget && fechar()}>
-      <div className={`modal${largo ? ' largo' : ''}`} role="dialog" aria-modal="true" aria-label={titulo}>
+      <div className={`modal${largo ? ' largo' : ''}${cheio ? ' cheio' : ''}`} role="dialog" aria-modal="true" aria-label={titulo}>
         <h2>{titulo}</h2>
         {children}
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
 

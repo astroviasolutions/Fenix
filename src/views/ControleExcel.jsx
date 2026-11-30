@@ -1,17 +1,17 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { tituloBR } from '../leitor/campos.js';
-import { classificar, exportarControle, lerBlocoColado, matrizDoTexto } from '../controle.js';
+import { classificar, exportarControle, lerColadoGeral, matrizDoTexto } from '../controle.js';
 import { acertoQuinzena, agregarPacotes, brl, dataBR, norm, num, quinzena, uid } from '../lib.js';
 import { act, getState, useStore } from '../store.js';
 import { Icon, Modal } from '../ui.jsx';
 
 /* quanto do que vai entrar já existe no sistema (para avisar antes de sobrescrever) */
-function impacto(contagens, itens) {
-  const atual = new Map(contagens.map((c) => [`${c.data}|${c.motoristaId}|${c.empresaId}`, c.qtd]));
+function impacto(contagens, itens, campo = 'qtd') {
+  const atual = new Map(contagens.map((c) => [`${c.data}|${c.motoristaId}|${c.empresaId}`, c[campo]]));
   let novos = 0, iguais = 0, trocam = 0;
   for (const i of itens) {
     const k = `${i.data}|${i.motoristaId}|${i.empresaId}`;
-    if (!atual.has(k)) novos++; else if (atual.get(k) === Math.round(i.qtd)) iguais++; else trocam++;
+    if (atual.get(k) == null) novos++; else if (atual.get(k) === Math.round(i.qtd)) iguais++; else trocam++;
   }
   return { novos, iguais, trocam };
 }
@@ -25,26 +25,40 @@ function AvisoImpacto({ im }) {
   );
 }
 
-/* Colar do Excel: o que ele faz hoje (copiar de uma planilha e colar), com o sistema entendendo cabeçalhos e datas. */
-function Colar({ aberto, fechar, q, motId }) {
+/* Colar do Excel: cole o bloco copiado da planilha, de um motorista ou de TODOS de uma vez (coluna com o nome do motorista).
+   Cabeçalho com nomes dos parceiros, coluna de data e de motorista são reconhecidos sozinhos. */
+function Colar({ aberto, fechar, dia }) {
   const S = useStore();
   const [txt, setTxt] = useState('');
-  const [mot, setMot] = useState(motId || '');
-  const m = mot || motId || S.motoristas[0]?.id;
-  const r = useMemo(() => (txt.trim() ? lerBlocoColado(matrizDoTexto(txt), S.empresas, q) : null), [txt, S.empresas, q]);
+  const [mot, setMot] = useState('');
+  const [campo, setCampo] = useState('qtd');
+  const [data, setData] = useState(dia);
+  const [cheio, setCheio] = useState(false);
   const [ok, setOk] = useState(false);
-  const itensM = useMemo(() => (r ? r.itens.map((i) => ({ ...i, motoristaId: m })) : []), [r, m]);
-  const im = useMemo(() => impacto(S.contagens, itensM), [S.contagens, itensM]);
-  useEffect(() => { setOk(false); }, [txt, m]);
-  const aplicar = () => { act.contarLote(itensM); setTxt(''); setOk(false); fechar(); };
+  useEffect(() => { if (aberto) setData(dia); }, [aberto, dia]);
+  useEffect(() => { setOk(false); }, [txt, mot, campo, data]);
+  const r = useMemo(() => (txt.trim() ? lerColadoGeral(matrizDoTexto(txt), S.empresas, S.motoristas, { dataPadrao: data, motPadrao: mot }) : null), [txt, S.empresas, S.motoristas, data, mot]);
+  const im = useMemo(() => (r ? impacto(S.contagens, r.itens, campo) : null), [S.contagens, r, campo]);
+  const pacotes = r ? r.itens.reduce((t, i) => t + i.qtd, 0) : 0;
+  const aplicar = () => { act.contarLote(r.itens, campo); setTxt(''); setOk(false); fechar(); };
   return (
-    <Modal aberto={aberto} fechar={fechar} titulo="Colar do Excel">
-      <div className="stack">
-        <p className="muted small">Copie no Excel o bloco (com ou sem a linha de nomes dos parceiros e a coluna de datas) e cole abaixo. Com cabeçalho, as colunas são reconhecidas pelo nome; sem cabeçalho, entram na ordem dos parceiros, a partir do dia {dataBR(q.ini)}.</p>
-        <label className="f">Motorista<select className="sel" value={m} onChange={(e) => setMot(e.target.value)}>{S.motoristas.map((x) => <option key={x.id} value={x.id}>{x.nome}</option>)}</select></label>
-        <textarea className="inp" rows={8} value={txt} onChange={(e) => setTxt(e.target.value)} placeholder="Cole aqui (Ctrl+V)" style={{ fontFamily: 'ui-monospace, monospace', fontSize: 13 }} />
+    <Modal aberto={aberto} fechar={fechar} titulo="Colar do Excel" largo cheio={cheio}>
+      <div className="stack" style={cheio ? { minHeight: 'calc(100dvh - 140px)' } : undefined}>
+        <div className="row between" style={{ gap: 10, flexWrap: 'wrap' }}>
+          <p className="muted small" style={{ flex: 1, minWidth: 240 }}>Copie no Excel e cole abaixo. Pode ser de <b>todos os motoristas</b> (uma coluna com o nome), com cabeçalho dos parceiros e coluna de data. O que faltar, o sistema completa com as opções ao lado.</p>
+          <button className="btn sm" onClick={() => setCheio(!cheio)}>{cheio ? 'Reduzir' : 'Ampliar a tela'}</button>
+        </div>
+        <div className="row" style={{ gap: 12, flexWrap: 'wrap', alignItems: 'flex-end' }}>
+          <label className="f">Os números são<select className="sel" value={campo} onChange={(e) => setCampo(e.target.value)}><option value="qtd">Pacotes entregues</option><option value="saiu">Pacotes que saíram</option></select></label>
+          <label className="f">Motorista<select className="sel" value={mot} onChange={(e) => setMot(e.target.value)}><option value="">Pelo nome na planilha</option>{S.motoristas.map((x) => <option key={x.id} value={x.id}>Só {x.nome}</option>)}</select></label>
+          <label className="f">Dia (se a planilha não trouxer)<input className="inp" type="date" value={data} onChange={(e) => setData(e.target.value)} /></label>
+        </div>
+        <textarea className="inp" value={txt} onChange={(e) => setTxt(e.target.value)} placeholder="Cole aqui (Ctrl+V)" spellCheck={false}
+          style={{ fontFamily: 'ui-monospace, monospace', fontSize: 13, resize: 'both', width: '100%', minHeight: cheio ? '45dvh' : 180, whiteSpace: 'pre', overflow: 'auto' }} />
         {r && (
-          <p className={r.itens.length ? '' : 'down'}>{r.itens.length ? <><b>{r.itens.length}</b> valor(es) reconhecido(s), {num(r.itens.reduce((t, i) => t + i.qtd, 0))} pacotes. {r.cabecalho ? 'Cabeçalho reconhecido.' : 'Sem cabeçalho: colunas na ordem dos parceiros.'}{r.semParceiro > 0 && <span className="warn"> {r.semParceiro} coluna(s) com nome de parceiro não cadastrado foram ignoradas.</span>}</> : 'Não reconheci números neste texto.'}</p>
+          <p className={r.itens.length ? '' : 'down'}>{r.itens.length ? <><b>{r.itens.length}</b> valor(es) · <b>{num(pacotes)}</b> pacotes · <b>{r.motoristas}</b> motorista(s). {r.cabecalho ? 'Cabeçalho reconhecido.' : 'Sem cabeçalho: colunas na ordem dos parceiros.'}</> : 'Não reconheci números neste texto.'}
+            {r.semParceiro > 0 && <span className="warn"> {r.semParceiro} coluna(s) com parceiro não cadastrado foram ignoradas.</span>}
+            {r.semMotorista.length > 0 && <span className="warn"> Motorista não reconhecido, linhas ignoradas: {r.semMotorista.slice(0, 5).join(', ')}{r.semMotorista.length > 5 ? '…' : ''}.</span>}</p>
         )}
         {ok && r?.itens.length > 0 && <AvisoImpacto im={im} />}
         <div className="row acoes"><button className="btn ac" disabled={!r?.itens.length} onClick={ok ? aplicar : () => setOk(true)}><Icon n="check" size={18} /> {ok ? 'Confirmar e aplicar' : 'Aplicar'}</button><button className="btn" onClick={ok ? () => setOk(false) : fechar}>{ok ? 'Voltar' : 'Cancelar'}</button></div>
@@ -233,19 +247,18 @@ export function ImportarPlanilha({ aberto, fechar, arquivoInicial }) {
   );
 }
 
-export function Ferramentas({ q, motId }) {
+export function Ferramentas({ q, dia }) {
   const [colar, setColar] = useState(false);
   const [imp, setImp] = useState(false);
   const S = useStore();
   return (
     <>
-      <div className="row" style={{ marginTop: 12, flexWrap: 'wrap', gap: 8 }}>
+      <div className="row" style={{ flexWrap: 'wrap', gap: 8 }}>
         <button className="btn sm" onClick={() => setColar(true)}><Icon n="upload" size={16} /> Colar do Excel</button>
-        <button className="btn sm" onClick={() => setImp(true)}><Icon n="upload" size={16} /> Importar planilha do cliente</button>
+        <button className="btn sm" onClick={() => setImp(true)}><Icon n="upload" size={16} /> Importar planilha</button>
         <button className="btn sm" onClick={() => exportarControle(S, q.ini)}><Icon n="print" size={16} /> Exportar para Excel</button>
-        <span className="small muted">Também dá para colar direto nas células: clique numa célula e use Ctrl+V.</span>
       </div>
-      <Colar aberto={colar} fechar={() => setColar(false)} q={q} motId={motId} />
+      <Colar aberto={colar} fechar={() => setColar(false)} dia={dia} />
       <ImportarPlanilha aberto={imp} fechar={() => setImp(false)} />
     </>
   );

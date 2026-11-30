@@ -68,12 +68,17 @@ export const act = {
     const novo = { id: ex?.id || uid(), data, motoristaId, empresaId, qtd: 'qtd' in patch ? n(patch.qtd) : (ex?.qtd ?? null), saiu: 'saiu' in patch ? n(patch.saiu) : (ex?.saiu ?? null), motivos: mot };
     return { ...s, contagens: novo.qtd == null && novo.saiu == null ? resto : [...resto, novo] };
   }),
-  /* vários lançamentos de uma vez: [{ data, motoristaId, empresaId, qtd }] (cola do Excel / importação da planilha) */
-  contarLote: (itens) => setState((s) => {
-    const novos = new Map(itens.map((i) => [`${i.data}|${i.motoristaId}|${i.empresaId}`, i]));
-    const antigos = new Map(s.contagens.map((c) => [`${c.data}|${c.motoristaId}|${c.empresaId}`, c]));
-    const resto = s.contagens.filter((c) => !novos.has(`${c.data}|${c.motoristaId}|${c.empresaId}`));
-    return { ...s, contagens: [...resto, ...[...novos.entries()].map(([k, i]) => ({ id: antigos.get(k)?.id || uid(), data: i.data, motoristaId: i.motoristaId, empresaId: i.empresaId, qtd: Math.round(i.qtd), saiu: antigos.get(k)?.saiu ?? null, motivos: antigos.get(k)?.motivos ?? null }))] };
+  /* vários lançamentos de uma vez: [{ data, motoristaId, empresaId, qtd }] (cola do Excel / importação da planilha).
+     campo 'qtd' = entregues (padrão); 'saiu' = pacotes que saíram. O outro campo e os motivos são preservados. */
+  contarLote: (itens, campo = 'qtd') => setState((s) => {
+    const chave = (c) => `${c.data}|${c.motoristaId}|${c.empresaId}`;
+    const novos = new Map(itens.map((i) => [chave(i), i]));
+    const antigos = new Map(s.contagens.map((c) => [chave(c), c]));
+    const resto = s.contagens.filter((c) => !novos.has(chave(c)));
+    return { ...s, contagens: [...resto, ...[...novos.entries()].map(([k, i]) => {
+      const a = antigos.get(k);
+      return { id: a?.id || uid(), data: i.data, motoristaId: i.motoristaId, empresaId: i.empresaId, qtd: campo === 'qtd' ? Math.round(i.qtd) : (a?.qtd ?? null), saiu: campo === 'saiu' ? Math.round(i.qtd) : (a?.saiu ?? null), motivos: a?.motivos ?? null };
+    })] };
   }),
   conferir: (ini, empresaId, patch) => setState((s) => {
     const ex = s.conferencias.find((c) => c.ini === ini && c.empresaId === empresaId);
