@@ -249,6 +249,8 @@ revoke all on all tables in schema public from anon;
 grant select, insert, update, delete on public.empresas, public.motoristas, public.romaneios, public.paradas,
   public.lancamentos, public.acertos, public.veiculos, public.contagens, public.conferencias, public.ajustes to authenticated;
 grant select, update on public.perfis to authenticated;
+grant select, insert, update, delete on all tables in schema public to service_role;   -- Edge Functions (backup, motorista-login)
+grant usage on schema public to service_role;
 
 -- Tempo real só onde faz sentido.
 alter publication supabase_realtime add table public.paradas;
