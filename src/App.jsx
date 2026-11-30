@@ -32,6 +32,17 @@ const K_SESSAO = 'fenix_sessao';
 const K_ABA = 'fenix_aba';
 const K_MENU = 'fenix_menu';
 
+/* se a carga dos dados passar de 15 s, mostra o que fazer em vez de ficar parado em silêncio */
+function Carregando2({ saiu }) {
+  const [lento, setLento] = useState(false);
+  useEffect(() => { const t = setTimeout(() => setLento(true), 15000); return () => clearTimeout(t); }, []);
+  return (
+    <div className="empty" role="status">Carregando os dados…
+      {lento && <><br /><span className="small">Está demorando mais que o normal. Confira a internet e tente de novo.</span><br /><button className="btn" onClick={() => location.reload()}>Tentar de novo</button> <button className="btn" onClick={saiu}>Sair</button></>}
+    </div>
+  );
+}
+
 export default function App() {
   const [tema, alternar] = useTema();
   const S = useStore();
@@ -75,7 +86,7 @@ export default function App() {
   if (sessao === undefined) return null;
   if (!sessao) return <Login tema={tema} onEntrar={entrou} />;
   if (erroNuvem) return <div className="empty" role="alert">{erroNuvem}<br /><button className="btn" onClick={saiu}>Sair</button></div>;
-  if (!pronto) return <div className="empty">Carregando os dados…</div>;
+  if (!pronto) return <Carregando2 saiu={saiu} />;
 
   const Toggle = (
     <button className="btn icon" onClick={alternar} aria-label={tema === 'escuro' ? 'Usar tema claro' : 'Usar tema escuro'} title="Tema">

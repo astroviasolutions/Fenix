@@ -300,7 +300,7 @@ export async function iniciarNuvem(p) {
   papel = p;
   const c = await sb();
   if (p === 'dono') {
-    await carregarTudo();
+    try { await carregarTudo(); } catch (e) { console.error('[fenix] falha ao carregar os dados', e); throw e; }
     if (minha !== geracao) return;   // um início mais novo assumiu: não cria canal duplicado
     /* nome único: o Supabase reaproveita o canal de mesmo nome, e adicionar ouvinte depois de subscribe() dá erro */
     canal = c.channel(`paradas-fenix-${minha}`).on('postgres_changes', { event: '*', schema: 'public', table: 'paradas' }, (ev) => {
