@@ -156,6 +156,18 @@ export function receitaCobrancas(S, empresaId, ini, fim) {
   return (S.cobrancas || []).filter((c) => c.empresaId === empresaId && c.data >= ini && c.data <= fim).reduce((t, c) => t + (mods.has(c.modalidade) ? receitaModalidade(mods.get(c.modalidade), c) : 0), 0);
 }
 
+/* Por tipo de cobrança de um parceiro no período: notas, pacotes, valor-base e quanto ele paga. Só os tipos com movimento. */
+export function resumoModalidades(S, empresaId, ini, fim) {
+  const e = S.empresas.find((x) => x.id === empresaId);
+  const regs = (S.cobrancas || []).filter((c) => c.empresaId === empresaId && c.data >= ini && c.data <= fim);
+  const linhas = (e?.modalidades || []).map((m) => {
+    const rs = regs.filter((c) => c.modalidade === m.id);
+    const c = { nfs: rs.reduce((t, x) => t + x.nfs, 0), qtd: rs.reduce((t, x) => t + x.qtd, 0), base: rs.reduce((t, x) => t + x.base, 0) };
+    return { m, ...c, receita: receitaModalidade(m, c) };
+  }).filter((l) => l.nfs || l.qtd || l.base);
+  return { linhas, total: linhas.reduce((t, l) => t + l.receita, 0) };
+}
+
 export function agregarPacotes(S, filtros) {
   const emp = new Map(S.empresas.map((e) => [e.id, e]));
   const o = { total: 0, receita: 0, semTarifa: false, porMotorista: {}, porEmpresa: {}, porMotEmp: {}, porDia: {}, divergencias: [] };
@@ -293,7 +305,7 @@ export function fluxoPeriodo(S, ini, fim) {
    entradas (parceiros) − motoristas − fixas (só na 1ª quinzena do mês) − combustível − impostos. */
 export function resultadoQuinzena(S, q) {
   const u = agregarPacotes(S, { ini: q.ini, fim: q.fim });
-  const entradas = S.empresas.map((e) => { const mod = temModalidades(e); const cob = mod ? receitaCobrancas(S, e.id, q.ini, q.fim) : 0; return { id: e.id, nome: e.nome, qtd: u.porEmpresa[e.id] || 0, valor: mod ? cob : (u.porEmpresa[e.id] || 0) * (e.tarifa || 0), semTarifa: !mod && !(e.tarifa > 0) && (u.porEmpresa[e.id] || 0) > 0, cobranca: mod }; }).filter((x) => x.qtd > 0 || x.valor > 0);
+  const entradas = S.empresas.map((e) => { const mod = temModalidades(e); const cob = mod ? receitaCobrancas(S, e.id, q.ini, q.fim) : 0; return { id: e.id, nome: e.nome, tipos: mod ? resumoModalidades(S, e.id, q.ini, q.fim).linhas : [], qtd: u.porEmpresa[e.id] || 0, valor: mod ? cob : (u.porEmpresa[e.id] || 0) * (e.tarifa || 0), semTarifa: !mod && !(e.tarifa > 0) && (u.porEmpresa[e.id] || 0) > 0, cobranca: mod }; }).filter((x) => x.qtd > 0 || x.valor > 0);
   const motoristas = S.motoristas.map((m) => ({ id: m.id, nome: m.nome, acerto: acertoQuinzena(S, m, q) })).filter((x) => x.acerto.bruto > 0);
   const custoMot = motoristas.reduce((t, x) => t + x.acerto.bruto, 0);
   const receita = entradas.reduce((t, x) => t + x.valor, 0);
@@ -358,7 +370,8 @@ export function painelEmpresas(S, q, hojeISO, motoristaId = '') {
     if (entradas.length && entregues + encerrados > entrou) erros.push({ tipo: 'acima_entrada', texto: `Foram lançados ${entregues + encerrados} entregues/encerrados, mas só entraram ${entrou}. Sobram ${entregues + encerrados - entrou} no lançamento.`, n: entregues + encerrados - entrou });
     for (const c of regs) if (c.saiu != null && (c.qtd || 0) > c.saiu) erros.push({ tipo: 'mais_que_saiu', motoristaId: c.motoristaId, texto: `${nomeM(c.motoristaId)} em ${c.data.slice(8)}/${c.data.slice(5, 7)}: entregou ${c.qtd}, mas só saíram ${c.saiu}.`, n: c.qtd - c.saiu });
     if (informado != null && informado !== entreguesQ) erros.push({ tipo: 'parceiro_difere', texto: `O parceiro informa ${informado} na quinzena e foram lançados ${entreguesQ} (dif ${informado - entreguesQ > 0 ? '+' : ''}${informado - entreguesQ}).`, n: informado - entreguesQ });
-    return { empresa: e, entradas, entrou, entrouQ, saiuQ, entregues, encerrados, falta, rota, emRota, naBase, aguardando, voltaram, abertas, voltaramSem, semMotivoBase, entreguesQ, recebe, paga, fica: recebe - paga, informado, erros, semEntrada: !entradas.length && entregues > 0 };
+    const tipos = temModalidades(e) ? resumoModalidades(S, e.id, q.ini, q.fim).linhas : [];
+    return { empresa: e, tipos, entradas, entrou, entrouQ, saiuQ, entregues, encerrados, falta, rota, emRota, naBase, aguardando, voltaram, abertas, voltaramSem, semMotivoBase, entreguesQ, recebe, paga, fica: recebe - paga, informado, erros, semEntrada: !entradas.length && entregues > 0 };
   });
 }
 

@@ -4,6 +4,7 @@ import { gerarPdf } from '../pdf.js';
 import { act, useStore } from '../store.js';
 import { Chips, Icon, OcultarBtn, Vazio } from '../ui.jsx';
 import Entrada from './EntradaModal.jsx';
+import TiposCobranca from './TiposCobranca.jsx';
 
 const grande = { font: 'italic 800 28px var(--f1)', fontVariantNumeric: 'tabular-nums' };
 const enorme = { font: 'italic 800 40px var(--f1)', lineHeight: 1, fontVariantNumeric: 'tabular-nums' };
@@ -47,7 +48,7 @@ export default function PainelClientes({ ir }) {
     titulo: `Painel por empresa${motorista ? ` · ${motorista.nome}` : ''}`, subtitulo: rotulo, arquivo: `painel-${q.ini}-${q.fim}.pdf`,
     resumo: [['Entregues no período', num(entreguesQ)], ['Falta entregar (total)', num(saldo)], ['Recebe das empresas', brl(recebe)], ['Paga aos motoristas', brl(paga)], ['Fica', brl(recebe - paga)]],
     colunas: ['Empresa', 'Entrou', 'Entregues', 'Falta', 'Recebe', 'Paga', 'Fica'],
-    linhas: cards.map((c) => [c.empresa.nome, num(c.entrou), num(c.entreguesQ), num(c.falta), brl(c.recebe), brl(c.paga), brl(c.fica)]),
+    linhas: cards.flatMap((c) => [[c.empresa.nome, num(c.entrou), num(c.entreguesQ), num(c.falta), brl(c.recebe), brl(c.paga), brl(c.fica)], ...c.tipos.map((l) => [`   > ${l.m.nome} (${num(l.nfs)} nota(s)${l.qtd ? `, ${num(l.qtd)} pac.` : ''})`, '', '', '', brl(l.receita), '', ''])]),
   });
 
   return (
@@ -139,6 +140,8 @@ export default function PainelClientes({ ir }) {
                 <div className="item"><span>Paga {motorista ? `a ${motorista.nome}` : 'aos motoristas'}</span><b>− {brl(c.paga)}</b></div>
                 <div className="item"><span>Fica</span><b className={c.fica < 0 ? 'down' : 'up'}>{brl(c.fica)}</b></div>
               </div>
+              <TiposCobranca linhas={c.tipos} />
+              {e.modalidades?.length > 0 && !c.tipos.length && <p className="small muted" style={{ marginTop: 10 }}>Nenhuma cobrança por tipo lançada neste período. Lance na Contagem.</p>}
               {c.erros.length > 0 && <p className="down small" style={{ marginTop: 10 }}>⚠ {c.erros.length} número(s) não batem. Veja o alerta acima.</p>}
               {c.entradas.length > 0 && (
                 <details style={{ marginTop: 10 }}>

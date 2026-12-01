@@ -1,7 +1,8 @@
 import { useMemo, useState } from 'react';
-import { brl, dataBR, hoje, num, painelEmpresas, pct, quinzena, receitaModalidade, temModalidades, valorPacote } from '../lib.js';
+import { brl, dataBR, hoje, num, painelEmpresas, pct, quinzena, receitaModalidade, resumoModalidades, temModalidades, valorPacote } from '../lib.js';
 import { useStore } from '../store.js';
 import { Vazio } from '../ui.jsx';
+import TiposCobranca from './TiposCobranca.jsx';
 
 const MESES = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez'];
 const SEM = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
@@ -208,6 +209,7 @@ export default function Dashboard() {
 
   const rosca = (() => { const l = agrupa(doPer, 'eId', nomeE, 'ent').sort((a, b) => b.v - a.v); const top = l.slice(0, 5); const resto = l.slice(5).reduce((t, x) => t + x.v, 0); return resto ? [...top, { nome: 'Outros', v: resto }] : top; })();
   const margem = fat ? (fat - pag) / fat : null;
+  const comTipos = S.empresas.filter((e) => temModalidades(e) && (!selE.size || selE.has(e.id))).map((e) => ({ e, r: resumoModalidades(S, e.id, q.ini, q.fim) })).filter((x) => x.r.linhas.length);
 
   return (
     <div className="stack">
@@ -271,6 +273,15 @@ export default function Dashboard() {
           <Rosca itens={rosca} fmt={num} />
         </div>
       </div>
+
+      {comTipos.length > 0 && (
+        <div className="card">
+          <Titulo>Formas de pagamento dos clientes · quantidade e valor</Titulo>
+          <div className="grid g2">
+            {comTipos.map(({ e, r }) => <div key={e.id}><h3 style={{ marginBottom: 4 }}>{e.nome}</h3><TiposCobranca linhas={r.linhas} titulo={null} /></div>)}
+          </div>
+        </div>
+      )}
 
       <div className="grid g2">
         <div className="card">

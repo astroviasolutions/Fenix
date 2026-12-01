@@ -1,5 +1,6 @@
 import { useMemo } from 'react';
-import { agregarPacotes, dataBR, num } from '../lib.js';
+import { agregarPacotes, dataBR, num, resumoModalidades, temModalidades } from '../lib.js';
+import TiposCobranca from './TiposCobranca.jsx';
 import { act, useStore } from '../store.js';
 
 /* Fechamento da quinzena no formato da planilha dele (REF 1 À 15): um parceiro por coluna.
@@ -11,7 +12,8 @@ export default function Fechamento({ q, titulo = true }) {
   const S = useStore();
   const u = useMemo(() => agregarPacotes(S, { ini: q.ini, fim: q.fim }), [S, q]);
   const cols = S.empresas.filter((e) => u.porEmpresa[e.id] || S.conferencias.some((c) => c.ini === q.ini && c.empresaId === e.id && (c.informado != null || c.ajuste)));
-  if (!cols.length) return null;
+  const comTipos = S.empresas.filter(temModalidades).map((e) => ({ e, r: resumoModalidades(S, e.id, q.ini, q.fim) })).filter((x) => x.r.linhas.length);
+  if (!cols.length && !comTipos.length) return null;
   const conf = (e) => S.conferencias.find((x) => x.ini === q.ini && x.empresaId === e.id);
   const pago = (e) => u.porEmpresa[e.id] || 0;
   const rec = (e) => conf(e)?.informado ?? null;
@@ -37,6 +39,7 @@ export default function Fechamento({ q, titulo = true }) {
         <tr><td><b>ajuste</b></td>{cols.map((e) => <td key={e.id} className="r">{campo(aj(e) || null, (n) => act.conferir(q.ini, e.id, { ajuste: n ?? 0 }), `Ajuste de ${e.nome}`)}</td>)}<td className="r"><b>{num(soma(aj)) || ''}</b></td></tr>
         {cols.some((e) => aj(e)) && <tr><td className="muted small">falta</td>{cols.map((e) => { const d = dif(e); const f = d == null ? null : d - aj(e); return <td key={e.id} className="r small">{f == null ? '' : f === 0 ? <span className="up">ok</span> : sinal(f)}</td>; })}<td /></tr>}
       </tbody></table></div>
+      {comTipos.map(({ e, r }) => <TiposCobranca key={e.id} linhas={r.linhas} titulo={`${e.nome} · por forma de pagamento`} />)}
     </div>
   );
 }

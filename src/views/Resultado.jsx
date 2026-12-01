@@ -1,4 +1,5 @@
 import Fechamento from './Fechamento.jsx';
+import TiposCobranca from './TiposCobranca.jsx';
 import { useMemo, useState } from 'react';
 import { agregarPacotes, brl, dataBR, hoje, num, pct, quinzena, quinzenaSeguinte, resultadoQuinzena, rotuloMes, shiftMes } from '../lib.js';
 import { gerarPdf } from '../pdf.js';
@@ -18,7 +19,7 @@ function Coluna({ r }) {
       {r.semTarifa && <p className="small warn" style={{ marginTop: 8 }}>Há parceiro sem “recebe por pacote” em Ajustes: a entrada está subestimada.</p>}
       {r.divergencias > 0 && <p className="small warn" style={{ marginTop: 8 }}>{r.divergencias} lançamento(s) diferem do que foi bipado. Veja em Contagem.</p>}
       <h3 className="sec">Entradas</h3>
-      <div className="list">{r.entradas.map((x) => <Linha key={x.id} nome={x.nome} sub={`${num(x.qtd)} pacotes`} valor={x.valor} />)}
+      <div className="list">{r.entradas.map((x) => (<div key={x.id}><Linha nome={x.nome} sub={x.cobranca ? 'cobrança por tipo' : `${num(x.qtd)} pacotes`} valor={x.valor} />{x.tipos?.length > 0 && <div style={{ padding: '0 2px 8px 14px' }}><TiposCobranca linhas={x.tipos} titulo={null} compacto /></div>}</div>))}
         {!r.entradas.length && <p className="muted small">Sem pacotes lançados.</p>}</div>
       <Linha nome={<b>Total de entradas</b>} valor={r.receita} />
       <h3 className="sec">Saídas</h3>
@@ -45,7 +46,7 @@ export default function Resultado() {
     titulo: 'Resultado do mês', subtitulo: `${dataBR(q1.ini)} a ${dataBR(q2.fim)}`, arquivo: `resultado-${q1.ini.slice(0, 7)}.pdf`,
     resumo: [['Entradas', brl(r1.receita + r2.receita)], ['Motoristas', brl(r1.custoMot + r2.custoMot)], ['Fixas', brl(r1.custoFixas + r2.custoFixas)], ['Combustível', brl(r1.comb + r2.comb)], ['Impostos', brl(r1.impostos + r2.impostos)], ['Resultado do mês', brl(mes)]],
     colunas: ['Quinzena', 'Entradas', 'Motoristas', 'Fixas', 'Combustível', 'Impostos', 'Sobra'],
-    linhas: [r1, r2].map((r) => [`${dataBR(r.q.ini).slice(0, 5)} a ${dataBR(r.q.fim).slice(0, 5)}`, brl(r.receita), brl(r.custoMot), brl(r.custoFixas), brl(r.comb), brl(r.impostos), brl(r.saldo)]),
+    linhas: [r1, r2].flatMap((r) => [[`${dataBR(r.q.ini).slice(0, 5)} a ${dataBR(r.q.fim).slice(0, 5)}`, brl(r.receita), brl(r.custoMot), brl(r.custoFixas), brl(r.comb), brl(r.impostos), brl(r.saldo)], ...r.entradas.flatMap((x) => (x.tipos || []).map((l) => [`   > ${x.nome} · ${l.m.nome} (${num(l.nfs)} nota(s)${l.qtd ? `, ${num(l.qtd)} pac.` : ''})`, brl(l.receita), '', '', '', '', '']))]),
   });
 
   return (

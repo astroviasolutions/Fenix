@@ -12,10 +12,11 @@ function Texto({ valor, onSave }) {
    receita = notas × valor por nota + pacotes × valor por pacote + valor-base × %. */
 export default function Modalidades({ e }) {
   const mods = e.modalidades || [];
+  const [aberto, setAberto] = useState(mods.length > 0);   // controlado: adicionar o primeiro tipo não pode fechar o painel
   const salvar = (lista) => act.upd('empresas', e.id, { modalidades: lista.length ? lista : null });
   const mudar = (id, patch) => salvar(mods.map((m) => (m.id === id ? { ...m, ...patch } : m)));
   return (
-    <details style={{ flex: '1 1 100%' }} open={mods.length > 0 ? undefined : false}>
+    <details style={{ flex: '1 1 100%' }} open={aberto} onToggle={(ev) => setAberto(ev.currentTarget.open)}>
       <summary className="small" style={{ cursor: 'pointer' }}>{mods.length ? `Cobrança por tipo (${mods.length} tipos): este parceiro tem regras diferentes` : 'Este parceiro cobra de forma diferente? Configurar cobrança por tipo'}</summary>
       <div className="stack" style={{ marginTop: 10 }}>
         <p className="small muted">Para um parceiro em que cada tipo de pagamento tem uma regra (percentual do frete, variável, preço fixo). O cliente cadastra os tipos e os valores aqui. Depois você lança na Contagem quanto o parceiro mandou de cada tipo e o sistema calcula o que ele paga. Enquanto houver tipos aqui, a tarifa fixa por pacote deste parceiro <b>não é usada</b>.</p>
