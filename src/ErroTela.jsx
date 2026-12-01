@@ -10,7 +10,7 @@ export default class ErroTela extends Component {
     if (!erro) return this.props.children;
     const texto = `${erro?.message || erro}\n${(erro?.stack || '').split('\n').slice(0, 4).join('\n')}`;
     return (
-      <div role="alert" style={{ maxWidth: 560, margin: '12vh auto', padding: 24, fontFamily: 'system-ui, sans-serif', color: '#1b1b1b' }}>
+      <div role="alert" style={{ maxWidth: 560, margin: '12vh auto', padding: 24, borderRadius: 20, background: '#f4f1ec', fontFamily: 'system-ui, sans-serif', color: '#1b1b1b' }}>
         <h1 style={{ fontSize: 22, marginBottom: 8 }}>Algo travou nesta tela</h1>
         <p style={{ marginBottom: 14 }}>Seus dados salvos não foram perdidos. Recarregue a página. Se voltar a acontecer, copie o texto abaixo e envie para a equipe.</p>
         <pre style={{ whiteSpace: 'pre-wrap', fontSize: 12, background: '#00000010', padding: 12, borderRadius: 10, maxHeight: 160, overflow: 'auto' }}>{texto}</pre>

@@ -311,7 +311,25 @@ export function painelEmpresas(S, q, hojeISO, motoristaId = '') {
     const regsM = motoristaId ? regs.filter((c) => c.motoristaId === motoristaId) : regs;   // com filtro de motorista: só o que é dele
     const rota = regsM.filter((c) => c.data === hojeISO && c.saiu != null).map((c) => ({ motoristaId: c.motoristaId, nome: nomeM(c.motoristaId), n: Math.max(0, c.saiu - (c.qtd || 0)) })).filter((x) => x.n > 0);
     const emRota = Math.min(rota.reduce((t, x) => t + x.n, 0), falta);
-    const naBase = Math.max(0, falta - emRota);
+    /* NA BASE = o que nunca saiu (aguardando distribuir) + o que voltou da rua e ainda não teve destino.
+       Registros do dia de referência não entram: ainda estão com o motorista. */
+    const reent = regs.reduce((t, c) => t + (c.ocorrencias || []).filter((o) => o.status === 'reentrega').reduce((a, o) => a + o.qtd, 0), 0);
+    const aguardando = Math.max(0, entrou - Math.max(0, regs.reduce((t, c) => t + (c.saiu || 0), 0) - reent));
+    let voltaram = 0, semMotivoBase = 0; const abertas = [], voltaramSem = [];
+    for (const c of regs) {
+      if (c.data === hojeISO || c.saiu == null) continue;
+      const raw = Math.max(0, c.saiu - (c.qtd || 0));
+      const oc = c.ocorrencias || [];
+      const tratado = oc.filter((o) => o.status !== 'aberto').reduce((a, o) => a + o.qtd, 0);
+      const aberto = oc.filter((o) => o.status === 'aberto').reduce((a, o) => a + o.qtd, 0);
+      const restante = Math.max(0, raw - tratado);
+      voltaram += restante;
+      const sem = Math.max(0, restante - aberto);
+      if (sem) { semMotivoBase += sem; voltaramSem.push({ c, n: sem }); }
+    }
+    for (const c of regs) for (const o of c.ocorrencias || []) if (o.status === 'aberto') abertas.push({ c, o });
+    abertas.sort((a, b) => a.c.data.localeCompare(b.c.data));
+    const naBase = aguardando + voltaram;
     const doPeriodo = regsM.filter((c) => c.data >= q.ini && c.data <= q.fim);
     const entrouQ = entradas.filter((x) => x.data >= q.ini && x.data <= q.fim).reduce((t, x) => t + x.qtd, 0);
     const saiuQ = doPeriodo.reduce((t, c) => t + (c.saiu || 0), 0);
@@ -329,6 +347,6 @@ export function painelEmpresas(S, q, hojeISO, motoristaId = '') {
     if (entradas.length && entregues + encerrados > entrou) erros.push({ tipo: 'acima_entrada', texto: `Foram lançados ${entregues + encerrados} entregues/encerrados, mas só entraram ${entrou}. Sobram ${entregues + encerrados - entrou} no lançamento.`, n: entregues + encerrados - entrou });
     for (const c of regs) if (c.saiu != null && (c.qtd || 0) > c.saiu) erros.push({ tipo: 'mais_que_saiu', motoristaId: c.motoristaId, texto: `${nomeM(c.motoristaId)} em ${c.data.slice(8)}/${c.data.slice(5, 7)}: entregou ${c.qtd}, mas só saíram ${c.saiu}.`, n: c.qtd - c.saiu });
     if (informado != null && informado !== entreguesQ) erros.push({ tipo: 'parceiro_difere', texto: `O parceiro informa ${informado} na quinzena e foram lançados ${entreguesQ} (dif ${informado - entreguesQ > 0 ? '+' : ''}${informado - entreguesQ}).`, n: informado - entreguesQ });
-    return { empresa: e, entradas, entrou, entrouQ, saiuQ, entregues, encerrados, falta, rota, emRota, naBase, entreguesQ, recebe, paga, fica: recebe - paga, informado, erros, semEntrada: !entradas.length && entregues > 0 };
+    return { empresa: e, entradas, entrou, entrouQ, saiuQ, entregues, encerrados, falta, rota, emRota, naBase, aguardando, voltaram, abertas, voltaramSem, semMotivoBase, entreguesQ, recebe, paga, fica: recebe - paga, informado, erros, semEntrada: !entradas.length && entregues > 0 };
   });
 }

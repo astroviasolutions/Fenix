@@ -158,6 +158,13 @@ export const act = {
     const ids = new Set(alvo.map((c) => `${c.motoristaId}|${c.empresaId}`));
     return { ...t, contagens: t.contagens.filter((c) => !(c.data === data && ids.has(`${c.motoristaId}|${c.empresaId}`))) };
   }),
+  /* apaga TODOS os lançamentos da Contagem (saiu, entregues, ocorrências) de um período. Reentregas que iriam para fora do período são desfeitas. */
+  limparPeriodo: (ini, fim) => setState((s) => {
+    const dentro = (d) => d >= ini && d <= fim;
+    let t = s;
+    for (const c of s.contagens) if (dentro(c.data)) for (const o of c.ocorrencias || []) if (o.status === 'reentrega' && o.destino && !dentro(o.destino)) t = mexerContagem(t, o.destino, c.motoristaId, c.empresaId, (r) => ({ ...r, saiu: Math.max(0, (r.saiu || 0) - o.qtd) || null }));
+    return { ...t, contagens: t.contagens.filter((c) => !dentro(c.data)) };
+  }),
   excluirRomaneio: (id) => setState((s) => ({ ...s, romaneios: s.romaneios.filter((r) => r.id !== id), paradas: s.paradas.filter((p) => p.romaneioId !== id) })),
   distribuir: (cidade, motoristaId) => setState((s) => ({
     ...s, paradas: s.paradas.map((p) => (!p.motoristaId && (p.cidade || 'Sem cidade') === cidade && p.status === 'pendente' ? { ...p, motoristaId } : p)),

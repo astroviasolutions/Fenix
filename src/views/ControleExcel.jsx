@@ -247,9 +247,34 @@ export function ImportarPlanilha({ aberto, fechar, arquivoInicial }) {
   );
 }
 
+/* Apagar lançamentos da Contagem de um período (ex.: números de uma planilha importada por engano). */
+function LimparPeriodo({ aberto, fechar }) {
+  const S = useStore();
+  const [r, setR] = useState({ ini: '', fim: '' });
+  const reg = useMemo(() => (S.contagens || []).filter((c) => r.ini && r.fim && c.data >= r.ini && c.data <= r.fim), [S.contagens, r]);
+  const pac = reg.reduce((t, c) => t + (c.qtd || 0), 0);
+  const datas = (S.contagens || []).map((c) => c.data).sort();
+  return (
+    <Modal aberto={aberto} fechar={fechar} titulo="Limpar lançamentos">
+      <div className="stack">
+        <p className="muted small">Apaga os lançamentos da <b>Contagem</b> (saiu, entregues e ocorrências) do período escolhido. Não mexe em cargas, entradas nem em comissões já aprovadas. Não tem como desfazer.</p>
+        {datas.length > 0 && <p className="small">Há lançamentos de <b>{dataBR(datas[0])}</b> a <b>{dataBR(datas[datas.length - 1])}</b> ({S.contagens.length} no total).</p>}
+        <div className="row" style={{ gap: 12, flexWrap: 'wrap' }}>
+          <label className="f">De<input className="inp" type="date" value={r.ini} onChange={(e) => setR({ ...r, ini: e.target.value })} /></label>
+          <label className="f">Até<input className="inp" type="date" value={r.fim} onChange={(e) => setR({ ...r, fim: e.target.value })} /></label>
+          {datas.length > 0 && <button className="btn sm" onClick={() => setR({ ini: datas[0], fim: datas[datas.length - 1] })}>Tudo</button>}
+        </div>
+        {r.ini && r.fim && <p className={reg.length ? 'warn' : 'muted'}>{reg.length ? <><b>{reg.length}</b> lançamento(s) · <b>{num(pac)}</b> pacotes entregues serão apagados.</> : 'Nenhum lançamento neste período.'}</p>}
+        <div className="row acoes"><button className="btn danger" disabled={!reg.length} onClick={() => { if (window.confirm(`Apagar ${reg.length} lançamento(s) de ${dataBR(r.ini)} a ${dataBR(r.fim)}? Não tem como desfazer.`)) { act.limparPeriodo(r.ini, r.fim); fechar(); } }}>Apagar</button><button className="btn" onClick={fechar}>Cancelar</button></div>
+      </div>
+    </Modal>
+  );
+}
+
 export function Ferramentas({ q, dia }) {
   const [colar, setColar] = useState(false);
   const [imp, setImp] = useState(false);
+  const [limp, setLimp] = useState(false);
   const S = useStore();
   return (
     <>
@@ -257,9 +282,11 @@ export function Ferramentas({ q, dia }) {
         <button className="btn sm" onClick={() => setColar(true)}><Icon n="upload" size={16} /> Colar do Excel</button>
         <button className="btn sm" onClick={() => setImp(true)}><Icon n="upload" size={16} /> Importar planilha</button>
         <button className="btn sm" onClick={() => exportarControle(S, q.ini)}><Icon n="print" size={16} /> Exportar para Excel</button>
+        <button className="btn sm danger" onClick={() => setLimp(true)}><Icon n="x" size={16} /> Limpar período</button>
       </div>
       <Colar aberto={colar} fechar={() => setColar(false)} dia={dia} />
       <ImportarPlanilha aberto={imp} fechar={() => setImp(false)} />
+      <LimparPeriodo aberto={limp} fechar={() => setLimp(false)} />
     </>
   );
 }

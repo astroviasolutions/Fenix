@@ -8,34 +8,12 @@ import { Ferramentas, ImportarPlanilha } from './ControleExcel.jsx';
 import Fechamento from './Fechamento.jsx';
 import { consumirNav } from '../nav.js';
 import Entrada from './EntradaModal.jsx';
+import { FECHA, MOTIVOS, NovaOcorrencia, SITUACAO, nomeMotivo, somaOc } from './ocorrencias.jsx';
 
-const MOTIVOS = [['avaria', 'Avaria'], ['devolucao', 'Devolução'], ['endereco', 'Endereço incorreto'], ['ausente', 'Cliente ausente'], ['outro', 'Outro']];
 const DIAS = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
 const diaSemana = (d) => DIAS[new Date(d + 'T12:00:00').getDay()];
 const lista = (ini, fim) => { const r = []; for (let d = ini; d <= fim; d = addDias(d, 1)) r.push(d); return r; };
-const somaOc = (lista) => (lista || []).reduce((t, o) => t + (o.qtd || 0), 0);
 const grande = { font: 'italic 800 26px var(--f1)' };
-
-const SITUACAO = (o) => (o.status === 'aberto' ? 'Aberta' : o.status === 'reentrega' ? `Reentregue em ${dataBR(o.destino).slice(0, 5)}` : o.motivo === 'avaria' ? 'Baixa por avaria' : o.motivo === 'devolucao' ? 'Devolvido ao parceiro' : 'Encerrada');
-const FECHA = (motivo) => (motivo === 'avaria' ? 'Baixa por avaria' : motivo === 'devolucao' ? 'Devolvido ao parceiro' : 'Encerrar');
-const nomeMotivo = (k) => MOTIVOS.find(([x]) => x === k)?.[1] || k;
-
-/* Registrar o que ficou em base: motivo + quantidade, e (se quiser) o código do pacote e uma anotação. Vários códigos de uma vez viram um registro por pacote. */
-function NovaOcorrencia({ sem, onAdd }) {
-  const [f, setF] = useState({ motivo: 'devolucao', qtd: '', codigo: '', obs: '' });
-  const codigos = f.codigo.split(/[\s,;]+/).map((x) => x.trim()).filter(Boolean);
-  const qtd = codigos.length || Math.max(1, numeroOuNulo(f.qtd) ?? (sem || 1));
-  const adicionar = () => { onAdd({ motivo: f.motivo, qtd, codigos, obs: f.obs.trim() }); setF({ ...f, qtd: '', codigo: '', obs: '' }); };
-  return (
-    <div className="row" style={{ gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
-      <select className="sel" value={f.motivo} onChange={(e) => setF({ ...f, motivo: e.target.value })} aria-label="Motivo" style={{ padding: '4px 8px' }}>{MOTIVOS.map(([k, nome]) => <option key={k} value={k}>{nome}</option>)}</select>
-      <input className="inp" inputMode="numeric" placeholder={codigos.length ? String(codigos.length) : String(sem || 1)} value={codigos.length ? '' : f.qtd} disabled={codigos.length > 0} onChange={(e) => setF({ ...f, qtd: e.target.value })} style={{ width: 64, padding: '4px 8px' }} aria-label="Quantidade" title="Quantidade" />
-      <input className="inp" placeholder="Código(s) do pacote (opcional)" value={f.codigo} onChange={(e) => setF({ ...f, codigo: e.target.value })} style={{ width: 210, padding: '4px 8px' }} aria-label="Código do pacote" />
-      <input className="inp" placeholder="Anotação: cliente, endereço…" value={f.obs} onChange={(e) => setF({ ...f, obs: e.target.value })} onKeyDown={(e) => e.key === 'Enter' && adicionar()} style={{ width: 210, padding: '4px 8px' }} aria-label="Anotação" />
-      <button className="btn sm ac" onClick={adicionar}><Icon n="plus" size={14} /> Registrar{codigos.length > 1 ? ` ${codigos.length}` : ''}</button>
-    </div>
-  );
-}
 
 /* Campo numérico: Enter/setas navegam; vazio apaga. */
 function Cel({ valor, onSave, r, c, rotulo }) {
@@ -98,7 +76,7 @@ export default function Contagem({ ir }) {
   const [q, setQ] = useState(() => quinzena(inicial.dia || hoje()));
   const [motId, setMotId] = useState(inicial.motorista || '');
   const [fMot, setFMot] = useState(inicial.motorista || '');
-  const [fCli, setFCli] = useState('');
+  const [fCli, setFCli] = useState(inicial.cliente || '');
   const [modo, setModo] = useState('dia');          // 'dia' ou 'quinzena' (a quinzena toda em cards)
   const [entrada, setEntrada] = useState({ aberto: false, empresaId: '' });
   const [novo, setNovo] = useState({ m: '', e: '', saiu: '' });
@@ -210,7 +188,7 @@ export default function Contagem({ ir }) {
           </div>
           <div className="grid g3" style={{ gap: 10 }}>
             <button className={`btn${fCli === '' ? ' ac' : ''}`} style={{ height: 'auto', padding: '12px 14px', textAlign: 'left', display: 'block', borderRadius: 18 }} onClick={() => setFCli('')} aria-pressed={fCli === ''}>
-              <b>Todos os clientes</b><br /><span className="small">{num(pe.reduce((t, c) => t + c.entrou, 0))} enviados · {num(pe.reduce((t, c) => t + c.entregues, 0))} entregues</span>
+              <b>Todos os clientes</b><br /><span className="small">total geral: {num(pe.reduce((t, c) => t + c.entrou, 0))} enviados · {num(pe.reduce((t, c) => t + c.entregues, 0))} entregues</span>
             </button>
             {pe.map((c) => (
               <button key={c.empresa.id} className={`btn${fCli === c.empresa.id ? ' ac' : ''}`} style={{ height: 'auto', padding: '12px 14px', textAlign: 'left', display: 'block', borderRadius: 18 }} onClick={() => setFCli(fCli === c.empresa.id ? '' : c.empresa.id)} aria-pressed={fCli === c.empresa.id}>
@@ -285,35 +263,12 @@ export default function Contagem({ ir }) {
           })}
         </div>
 
-        <div className="card">
-          <h2 style={{ marginBottom: 10 }}>Tratar o que ficou em base</h2>
-          <div className="row between" style={{ gap: 10, flexWrap: 'wrap', marginBottom: 10 }}>
-            <Chips valor={filtroOc.ver} onChange={(v) => setFiltroOc({ ...filtroOc, ver: v })} opcoes={[['abertas', `Abertas (${abertas})`], ['todas', `Todas (${todas.length})`]]} />
-            <input className="inp" placeholder="Buscar por código, cliente, motorista…" value={filtroOc.busca} onChange={(e) => setFiltroOc({ ...filtroOc, busca: e.target.value })} style={{ width: 280 }} aria-label="Buscar ocorrência" />
+        {(() => { const nb = pe.filter((c) => !fCli || c.empresa.id === fCli).reduce((t, c) => t + c.naBase, 0); return (
+          <div className="card row between" style={{ gap: 12, flexWrap: 'wrap', alignItems: 'center' }}>
+            <span><b className={nb ? 'warn' : 'up'} style={{ font: 'italic 800 24px var(--f1)' }}>{num(nb)}</b> <span className="muted">pacote(s) na base{fCli ? ` de ${nomeE(fCli)}` : ''}</span></span>
+            <button className="btn ac" onClick={() => ir?.('entregas')}><Icon n="box" size={18} /> Ver e tratar na aba Entregas</button>
           </div>
-          {vis.length === 0 ? <p className={abertas ? 'muted' : 'up'}>{todas.length ? (abertas || filtroOc.busca ? 'Nada encontrado.' : '✔ Nada pendente. Tudo que ficou em base já tem destino.') : 'Nenhuma ocorrência registrada. Quando algo ficar em base, registre no card do cliente, com o motivo e, se quiser, o código do pacote.'}</p> : (
-            <div className="tbl-wrap"><table className="tbl"><thead><tr><th>Dia</th><th>Motorista</th><th>Cliente</th><th>Motivo</th><th className="r">Qtd</th><th>Código</th><th>Anotação</th><th>Situação</th><th>O que fazer</th></tr></thead><tbody>
-              {vis.map(({ c, o }) => {
-                const destino = d > c.data ? d : addDias(c.data, 1);
-                return (
-                  <tr key={o.id}>
-                    <td>{dataBR(c.data).slice(0, 5)}</td><td><b>{nomeM(c.motoristaId)}</b></td><td>{nomeE(c.empresaId)}</td><td>{nomeMotivo(o.motivo)}</td>
-                    <td className="r">{num(o.qtd)}</td><td>{o.codigo || <span className="muted small">sem código</span>}</td><td className="small">{o.obs}</td>
-                    <td>{o.status === 'aberto' ? <b className="warn">Aberta</b> : <span className="up">{SITUACAO(o)}</span>}</td>
-                    <td><div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
-                      {o.status === 'aberto' ? (<>
-                        <button className="btn sm ac" onClick={() => act.ocorrenciaTratar(c.data, c.motoristaId, c.empresaId, o.id, 'reentrega', destino)}>Reentregar em {dataBR(destino).slice(0, 5)}</button>
-                        <button className="btn sm" onClick={() => act.ocorrenciaTratar(c.data, c.motoristaId, c.empresaId, o.id, 'encerrado')}>{FECHA(o.motivo)}</button>
-                        <button className="btn sm danger" onClick={() => act.ocorrenciaDel(c.data, c.motoristaId, c.empresaId, o.id)} aria-label="Excluir registro" title="Excluir registro (digitado errado)"><Icon n="x" size={14} /></button>
-                      </>) : <button className="btn sm" onClick={() => act.ocorrenciaReabrir(c.data, c.motoristaId, c.empresaId, o.id)}>Desfazer</button>}
-                    </div></td>
-                  </tr>
-                );
-              })}
-            </tbody></table></div>
-          )}
-          <p className="small muted" style={{ marginTop: 10 }}><b>Reentregar</b> soma o pacote na carga (“saiu”) do dia indicado, para o mesmo motorista e cliente. <b>Devolvido / baixa por avaria</b> só fecha. Só pacote entregue paga o motorista. Errou o clique? Use <b>Desfazer</b>.</p>
-        </div>
+        ); })()}
         <Entrada aberto={entrada.aberto} fechar={() => setEntrada({ aberto: false, empresaId: '' })} empresas={emps} empresaId={entrada.empresaId} />
       </>
     );

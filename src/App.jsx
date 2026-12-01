@@ -11,6 +11,8 @@ const Romaneio = lazy(() => import('./views/Romaneio.jsx'));
 const Contagem = lazy(() => import('./views/Contagem.jsx'));
 const Resultado = lazy(() => import('./views/Resultado.jsx'));
 const Entregas = lazy(() => import('./views/Entregas.jsx'));
+const Dashboard = lazy(() => import('./views/Dashboard.jsx'));
+const Pacotes = lazy(() => import('./views/Pacotes.jsx'));
 const Motorista = lazy(() => import('./views/Motorista.jsx'));
 const Comissao = lazy(() => import('./views/Comissao.jsx'));
 const Caixa = lazy(() => import('./views/Caixa.jsx'));
@@ -19,18 +21,20 @@ const Ajustes = lazy(() => import('./views/Ajustes.jsx'));
 
 const NAV = [
   ['painel', 'Painel', 'Como está a operação hoje', 'home', Painel],
+  ['dashboard', 'Dashboard', 'Gráficos do período: entregas por dia, clientes, motoristas, base e dinheiro', 'chart', Dashboard],
   ['contagem', 'Contagem', 'Onde tudo é lançado: pacotes que saíram, entregues e o que ficou em base', 'grid', Contagem],
+  ['entregas', 'Entregas', 'Onde estão os pacotes: na base, com os motoristas, e o que fazer com cada um', 'box', Pacotes],
   ['comissao', 'Comissão', 'Acerto quinzenal dos motoristas, com vales e descontos', 'percent', Comissao],
   ['resultado', 'Resultado', 'Entradas, saídas e sobra de cada quinzena', 'chart', Resultado],
   ['caixa', 'Caixa', 'Entradas, saídas e previsão', 'wallet', Caixa],
   ['ajustes', 'Ajustes', 'Motoristas, parceiros, fixas e impostos', 'sliders', Ajustes],
   /* módulo de cargas: desligado por padrão (Ajustes) */
   ['romaneio', 'Cargas', 'Suba o romaneio do parceiro (PDF ou Excel) para ter endereços e entregas por parada', 'upload', Romaneio],
-  ['entregas', 'Entregas', 'Todas as paradas das cargas importadas e o que já foi baixado', 'box', Entregas],
+  ['paradas', 'Paradas', 'Todas as paradas das cargas importadas e o que já foi baixado', 'box', Entregas],
   ['motorista', 'Motorista', 'Como o motorista vê e dá baixa no celular', 'truck', Motorista],
   ['rastreador', 'Rastreador', 'Veículos e integração com rastreamento', 'pin', Rastreador],
 ];
-const OPCIONAIS = new Set(['romaneio', 'entregas', 'motorista', 'rastreador']);   // só aparecem com o módulo de cargas ligado em Ajustes
+const OPCIONAIS = new Set(['romaneio', 'paradas', 'motorista', 'rastreador']);   // só aparecem com o módulo de cargas ligado em Ajustes
 const K_SESSAO = 'fenix_sessao';
 const K_ABA = 'fenix_aba';
 const K_MENU = 'fenix_menu';
