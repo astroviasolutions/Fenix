@@ -7,7 +7,7 @@ import { classificar, matrizDoTexto } from '../controle.js';
 import { ImportarPlanilha } from './ControleExcel.jsx';
 import { dataBR, hoje, norm, num, STATUS } from '../lib.js';
 import { act, useStore } from '../store.js';
-import { Chips, Icon, Modal, Vazio } from '../ui.jsx';
+import { Chips, Icon, Modal, OcultarBtn, Vazio } from '../ui.jsx';
 import Rotas from './Rotas.jsx';
 
 const FONTES = { tabela: 'Tabela em PDF', blocos: 'Fichas por entrega', ctrc: 'Romaneio de transportadora', planilha: 'Planilha' };
@@ -294,7 +294,7 @@ export default function Romaneio() {
       </div>
 
       <div className="card">
-        <h2>Cargas importadas</h2>
+        <div className="row between" style={{ gap: 8 }}><h2>Cargas importadas</h2><OcultarBtn id="car:lista" rotulo="lista" /></div>
         {romaneios.length > 0 && (
           <div className="row" style={{ gap: 10, flexWrap: 'wrap', marginBottom: 10, alignItems: 'center' }}>
             <button className="btn sm" onClick={() => setSelR(new Set(romaneios.slice(0, 300).map((r) => r.id)))}>Selecionar todas</button>

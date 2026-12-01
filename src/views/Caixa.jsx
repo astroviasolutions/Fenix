@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { addDias, brl, CAT_COMISSAO, CATEGORIAS_BASE, comissoesAbertas, custoMotoristas, dataBR, fluxoPeriodo, hoje, metricas, pct, periodo, rotuloMes, saldoHoje, saldoPrevisto, shiftMes } from '../lib.js';
 import { act, useStore } from '../store.js';
-import { Chips, Icon, Money, Vazio } from '../ui.jsx';
+import { Chips, Icon, Money, OcultarBtn, Vazio } from '../ui.jsx';
 
 function Novo({ cats }) {
   const h = hoje();
@@ -93,7 +93,7 @@ export default function Caixa({ ir }) {
       <div className="card"><h2>Novo lançamento</h2><Novo cats={cats} /></div>
 
       <div className="card">
-        <h2>Lançamentos</h2>
+        <div className="row between" style={{ gap: 8 }}><h2>Lançamentos</h2><OcultarBtn id="caixa:lanc" rotulo="lista" /></div>
         {!lanc.length ? <Vazio titulo="Caixa vazio" texto="Lance a primeira entrada ou saída acima." /> : (
           <div className="list">
             {lanc.slice(0, lim).map((l) => (

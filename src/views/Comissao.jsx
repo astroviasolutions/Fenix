@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { acertoQuinzena, addDias, brl, centavos, dataBR, hoje, metricas, num, quinzena, quinzenaAnterior, quinzenaSeguinte } from '../lib.js';
 import { gerarPdf } from '../pdf.js';
 import { act, useStore } from '../store.js';
-import { Icon, Money, Vazio } from '../ui.jsx';
+import { Icon, Money, OcultarBtn, Vazio } from '../ui.jsx';
 
 function Desconto({ onAdd }) {
   const [d, setD] = useState('');
@@ -74,7 +74,7 @@ export default function Comissao() {
       </div>
 
       <div className="card">
-        <h2>Acertos por motorista ({acertos.length})</h2>
+        <div className="row between" style={{ gap: 8 }}><h2>Acertos por motorista ({acertos.length})</h2><OcultarBtn id="com:acertos" rotulo="lista" /></div>
         <p className="sub">{brl(falta)} a pagar · toque para ver e aprovar</p>
         {!acertos.length ? <p className="muted">Nenhum acerto nesta quinzena.</p> : (
           <div className="list">

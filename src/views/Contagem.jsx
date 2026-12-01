@@ -1,8 +1,8 @@
 import { Fragment, useMemo, useState } from 'react';
-import { addDias, brl, dataBR, hoje, norm, num, painelEmpresas, pacotesPeriodo, quinzena, quinzenaAnterior, quinzenaSeguinte, valorMotorista } from '../lib.js';
+import { addDias, brl, dataBR, hoje, norm, num, painelEmpresas, receitaModalidade, temModalidades, pacotesPeriodo, quinzena, quinzenaAnterior, quinzenaSeguinte, valorMotorista } from '../lib.js';
 import { act, useStore } from '../store.js';
 import { temServidor } from '../auth.js';
-import { Chips, Icon, Vazio } from '../ui.jsx';
+import { Chips, Icon, Money, OcultarBtn, OcultarTodos, Vazio } from '../ui.jsx';
 import { numeroOuNulo } from '../controle.js';
 import { Ferramentas, ImportarPlanilha } from './ControleExcel.jsx';
 import Fechamento from './Fechamento.jsx';
@@ -26,6 +26,41 @@ function Cel({ valor, onSave, r, c, rotulo }) {
         if (mv) { e.preventDefault(); e.currentTarget.blur(); foca(...mv); }
       }}
       onBlur={(e) => { const t = e.target.value.trim(); const n = t === '' ? null : numeroOuNulo(t); if (n !== (valor ?? null) && !(t !== '' && n === null)) onSave(n); else e.target.value = valor ?? ''; }} />
+  );
+}
+
+/* Parceiro com regras de cobrança diferentes (ex.: TX Log): quanto ele mandou de cada tipo de pagamento.
+   No dia: digita nº de notas, de pacotes e o valor-base; a regra de cada tipo (Ajustes) calcula o que ele paga. Na quinzena: só soma. */
+function CobrancaCliente({ e, d, q, porDia }) {
+  const S = useStore();
+  const mods = e.modalidades || [];
+  const regs = (S.cobrancas || []).filter((c) => c.empresaId === e.id && (porDia ? c.data === d : c.data >= q.ini && c.data <= q.fim));
+  const linhas = mods.map((m) => {
+    const rs = regs.filter((c) => c.modalidade === m.id);
+    const c = { nfs: rs.reduce((t, x) => t + x.nfs, 0), qtd: rs.reduce((t, x) => t + x.qtd, 0), base: rs.reduce((t, x) => t + x.base, 0) };
+    return { m, c, rec: receitaModalidade(m, c) };
+  });
+  const total = linhas.reduce((t, l) => t + l.rec, 0);
+  const regra = (m) => [m.pct > 0 && `${Math.round(m.pct * 1000) / 10}% do valor`, m.porNf > 0 && `${brl(m.porNf)} por nota`, m.porPacote > 0 && `${brl(m.porPacote)} por pacote`].filter(Boolean).join(' + ') || 'sem valor definido (ajuste em Ajustes)';
+  const num_ = (v) => { const n = numeroOuNulo(String(v).trim()); return n == null || n < 0 ? 0 : n; };
+  return (
+    <div style={{ margin: '10px 0', padding: '10px 12px', borderRadius: 14, border: '1px solid var(--line)' }}>
+      <div className="row between" style={{ gap: 8, flexWrap: 'wrap' }}><b className="small">Cobrança por tipo · o que {e.nome} mandou</b><span className="small"><span className="muted">{porDia ? 'recebe no dia' : 'recebe na quinzena'}</span> <b className="up">{brl(total)}</b></span></div>
+      <div className="stack" style={{ gap: 10, marginTop: 8 }}>
+        {linhas.map(({ m, c, rec }) => (
+          <div key={m.id} style={{ borderTop: '1px solid var(--line)', paddingTop: 8 }}>
+            <div className="row between small" style={{ gap: 8, flexWrap: 'wrap' }}><span><b>{m.nome}</b> <span className="muted">· {regra(m)}</span></span><b>{brl(rec)}</b></div>
+            {porDia ? (
+              <div className="row" style={{ gap: 12, flexWrap: 'wrap', marginTop: 6 }}>
+                {(m.porNf > 0 || m.pct > 0 || m.porPacote === 0) && <label className="small row" style={{ gap: 6 }}>Notas<input className="cel" inputMode="numeric" key={`n${c.nfs}`} defaultValue={c.nfs || ''} onBlur={(ev) => act.cobrancaSet(d, e.id, m.id, { nfs: num_(ev.target.value) })} aria-label={`Notas de ${m.nome}`} /></label>}
+                {m.porPacote > 0 && <label className="small row" style={{ gap: 6 }}>Pacotes<input className="cel" inputMode="numeric" key={`q${c.qtd}`} defaultValue={c.qtd || ''} onBlur={(ev) => act.cobrancaSet(d, e.id, m.id, { qtd: num_(ev.target.value) })} aria-label={`Pacotes de ${m.nome}`} /></label>}
+                {m.pct > 0 && <label className="small row" style={{ gap: 6 }}>Valor-base (frete)<span style={{ width: 120 }}><Money valor={c.base} onChange={(v) => act.cobrancaSet(d, e.id, m.id, { base: v })} /></span></label>}
+              </div>
+            ) : <p className="small muted" style={{ marginTop: 4 }}>{num(c.nfs)} nota(s){m.porPacote > 0 ? ` · ${num(c.qtd)} pacote(s)` : ''}{m.pct > 0 ? ` · base ${brl(c.base)}` : ''}</p>}
+          </div>
+        ))}
+      </div>
+    </div>
   );
 }
 
@@ -183,7 +218,7 @@ export default function Contagem({ ir }) {
 
         <div className="card">
           <div className="row between" style={{ gap: 10, flexWrap: 'wrap', marginBottom: 12 }}>
-            <b>Clientes</b>
+            <b>Clientes</b> <OcultarTodos prefixo="cli:" rotulo="detalhes dos cards" />
             <button className="btn sm" onClick={() => setEntrada({ aberto: true, empresaId: fCli })}><Icon n="plus" size={14} /> Entrada (o que o cliente enviou)</button>
           </div>
           <div className="grid g3" style={{ gap: 10 }}>
@@ -224,10 +259,12 @@ export default function Contagem({ ir }) {
                   <div className="row" style={{ gap: 6 }}>
                     {porDia && doCli.length > 0 && <button className="btn sm danger" onClick={() => { if (window.confirm(`Limpar tudo de ${e.nome} em ${dataBR(d)}${fMot ? ` (só ${nomeM(fMot)})` : ''}? São ${doCli.length} lançamento(s). Não tem como desfazer.`)) act.limparLancamentos(d, { empresaId: e.id, motoristaId: fMot }); }} title="Apagar os lançamentos deste cliente neste dia">Limpar o dia</button>}
                     <button className="btn sm" onClick={() => setEntrada({ aberto: true, empresaId: e.id })}><Icon n="plus" size={14} /> Entrada</button>
+                    <OcultarBtn id={`cli:${e.id}`} tudo rotulo="detalhes" />
                   </div>
                 </div>
                 <p style={{ margin: '10px 0 4px' }}>{info.entradas.length ? <span style={{ textTransform: 'uppercase', fontSize: 13 }}>{resumoCli(info)}</span> : <span className="muted small">Nenhuma entrada lançada. Use <b>Entrada</b> para informar quanto o cliente enviou.</span>}</p>
                 <p className="small" style={{ margin: '4px 0 6px' }}><span className="muted">{porDia ? (fMot ? `Com ${nomeM(fMot)} neste dia:` : 'Neste dia:') : `Quinzena${fMot ? ` com ${nomeM(fMot)}` : ''}:`}</span> saiu <b>{num(sai)}</b> · entregues <b className="up">{num(eg)}</b> · {bs ? <b className="warn">{num(bs)} voltaram</b> : <span className="up">nada voltou</span>}</p>
+                {temModalidades(e) && <CobrancaCliente e={e} d={d} q={q} porDia={porDia} />}
                 {porDia ? (
                   <>
                     {rows.length === 0 && <p className="muted small" style={{ padding: '10px 0' }}>Ninguém com pacote deste cliente neste dia.</p>}

@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { acertoQuinzena, brl, dataBR, hoje, num, painelEmpresas, PERIODOS, pct, periodo, quinzena, quinzenaSeguinte } from '../lib.js';
 import { gerarPdf } from '../pdf.js';
 import { act, useStore } from '../store.js';
-import { Chips, Icon, Vazio } from '../ui.jsx';
+import { Chips, Icon, OcultarBtn, Vazio } from '../ui.jsx';
 import Entrada from './EntradaModal.jsx';
 
 const grande = { font: 'italic 800 28px var(--f1)', fontVariantNumeric: 'tabular-nums' };
@@ -40,7 +40,7 @@ export default function PainelClientes({ ir }) {
   const jaPago = acertos.filter((a) => a.aprovado).reduce((s, a) => s + a.liquido, 0);
   const aPagar = acertos.filter((a) => !a.aprovado).reduce((s, a) => s + a.liquido, 0);
   const erros = cards.flatMap((c) => c.erros.map((e) => ({ ...e, empresa: c.empresa.nome })));
-  const semTarifa = cards.some((c) => c.empresa.tarifa <= 0 && c.entreguesQ > 0);
+  const semTarifa = cards.some((c) => !c.empresa.modalidades?.length && c.empresa.tarifa <= 0 && c.entreguesQ > 0);
   const rotulo = `${dataBR(q.ini)} a ${dataBR(q.fim)}`;
 
   const pdf = () => gerarPdf({
@@ -109,7 +109,7 @@ export default function PainelClientes({ ir }) {
             <div className="card" key={e.id}>
               <div className="row between" style={{ gap: 8, flexWrap: 'wrap' }}>
                 <h2 style={{ margin: 0 }}>{e.nome}</h2>
-                <button className="btn sm" onClick={() => setEntrada({ aberto: true, empresaId: e.id })}><Icon n="plus" size={14} /> Entrada</button>
+                <span className="row" style={{ gap: 6 }}><button className="btn sm" onClick={() => setEntrada({ aberto: true, empresaId: e.id })}><Icon n="plus" size={14} /> Entrada</button><OcultarBtn id={`pcl:${e.id}`} tudo rotulo="detalhes" /></span>
               </div>
               {c.entradas.length === 0 ? (
                 <p className="muted" style={{ margin: '14px 0' }}>Nenhuma entrada lançada.{c.semEntrada ? ` Já há ${num(c.entregues)} entregues lançados; lance a entrada para acompanhar o que falta.` : ' Lance quando a empresa entregar a carga.'}</p>
@@ -135,7 +135,7 @@ export default function PainelClientes({ ir }) {
                     {!c.rota.length && (motorista || !c.naBase) && <span className={motorista ? 'muted' : 'up'}>{motorista ? 'nada com ele hoje' : 'tudo entregue'}</span>}
                   </span></div>
                 )}
-                <div className="item"><span>Recebe no período</span><b>{e.tarifa > 0 ? brl(c.recebe) : <span className="warn small">sem tarifa</span>}</b></div>
+                <div className="item"><span>Recebe no período</span><b>{e.modalidades?.length || e.tarifa > 0 ? brl(c.recebe) : <span className="warn small">sem tarifa</span>}</b></div>
                 <div className="item"><span>Paga {motorista ? `a ${motorista.nome}` : 'aos motoristas'}</span><b>− {brl(c.paga)}</b></div>
                 <div className="item"><span>Fica</span><b className={c.fica < 0 ? 'down' : 'up'}>{brl(c.fica)}</b></div>
               </div>

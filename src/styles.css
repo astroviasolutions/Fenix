@@ -275,3 +275,6 @@ label.f { display: grid; gap: 6px; font-size: 13px; color: var(--tx2); }
 /* ---------- distribuição de rotas ---------- */
 .rota { background: var(--surface2); border-radius: 20px; padding: 14px; margin-top: 10px; }
 .rota input[type='checkbox'] { width: 20px; height: 20px; accent-color: var(--ac); }
+
+/* listas ocultáveis (botão Ocultar/Mostrar): esconde tudo do card menos o cabeçalho */
+.card.oculto-tudo > :not(:first-child) { display: none !important; }

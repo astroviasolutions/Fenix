@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { brl, dataBR, hoje, num, painelEmpresas, pct, quinzena, valorPacote } from '../lib.js';
+import { brl, dataBR, hoje, num, painelEmpresas, pct, quinzena, receitaModalidade, temModalidades, valorPacote } from '../lib.js';
 import { useStore } from '../store.js';
 import { Vazio } from '../ui.jsx';
 
@@ -119,11 +119,16 @@ function Linhas({ series, fmt }) {
 export default function Dashboard() {
   const S = useStore();
   const h = hoje();
-  const base = useMemo(() => (S.contagens || []).filter((c) => c.qtd != null || c.saiu != null).map((c) => {
+  const base = useMemo(() => [...(S.contagens || []).filter((c) => c.qtd != null || c.saiu != null).map((c) => {
     const e = S.empresas.find((x) => x.id === c.empresaId), m = S.motoristas.find((x) => x.id === c.motoristaId);
     const ent = c.qtd || 0;
-    return { c, d: c.data, ano: +c.data.slice(0, 4), mes: +c.data.slice(5, 7) - 1, dow: new Date(c.data + 'T12:00:00').getDay(), mId: c.motoristaId, eId: c.empresaId, ent, saiu: c.saiu || 0, fat: ent * (e?.tarifa || 0), pag: m && m.tipo !== 'fixo' ? ent * valorPacote(S, m, c.empresaId) : 0 };
-  }), [S]);
+    return { c, d: c.data, ano: +c.data.slice(0, 4), mes: +c.data.slice(5, 7) - 1, dow: new Date(c.data + 'T12:00:00').getDay(), mId: c.motoristaId, eId: c.empresaId, ent, saiu: c.saiu || 0, fat: temModalidades(e) ? 0 : ent * (e?.tarifa || 0), pag: m && m.tipo !== 'fixo' ? ent * valorPacote(S, m, c.empresaId) : 0 };
+  }),
+  /* parceiro com cobrança por tipo (ex.: TX Log): o faturamento vem dos lançamentos de cobrança */
+  ...(S.cobrancas || []).map((c) => {
+    const e = S.empresas.find((x) => x.id === c.empresaId), mod = e?.modalidades?.find((x) => x.id === c.modalidade);
+    return { c: null, d: c.data, ano: +c.data.slice(0, 4), mes: +c.data.slice(5, 7) - 1, dow: new Date(c.data + 'T12:00:00').getDay(), mId: null, eId: c.empresaId, ent: 0, saiu: 0, fat: mod ? receitaModalidade(mod, c) : 0, pag: 0 };
+  })], [S]);
   const anos = useMemo(() => [...new Set([...base.map((r) => r.ano), +h.slice(0, 4)])].sort(), [base, h]);
   /* abre no mês atual; se ele ainda não tem lançamento, abre no último mês que tem */
   const inicio = (() => { const ult = base.map((r) => r.d).sort().pop(); const mesH = h.slice(0, 7); return !ult || base.some((r) => r.d.slice(0, 7) === mesH) ? h : ult; })();

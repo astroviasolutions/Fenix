@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { addDias, dataBR, hoje, norm, num, painelEmpresas, quinzena } from '../lib.js';
 import { act, useStore } from '../store.js';
-import { Chips, Icon } from '../ui.jsx';
+import { Chips, Icon, OcultarBtn, OcultarTodos } from '../ui.jsx';
 import { FECHA, NovaOcorrencia, SITUACAO, nomeMotivo } from './ocorrencias.jsx';
 
 const grande = { font: 'italic 800 28px var(--f1)', fontVariantNumeric: 'tabular-nums' };
@@ -59,7 +59,7 @@ export default function Pacotes({ ir }) {
             <div className="card" key={c.empresa.id}>
               <div className="row between" style={{ gap: 8, flexWrap: 'wrap' }}>
                 <h2 style={{ margin: 0 }}>{c.empresa.nome}</h2>
-                <button className="btn sm" onClick={() => ir('contagem', { dia: h, cliente: c.empresa.id })}>Distribuir / lançar o dia</button>
+                <span className="row" style={{ gap: 6 }}><button className="btn sm" onClick={() => ir('contagem', { dia: h, cliente: c.empresa.id })}>Distribuir / lançar o dia</button><OcultarBtn id={`base:${c.empresa.id}`} tudo rotulo="detalhes" /></span>
               </div>
               <div style={{ margin: '12px 0 4px' }}>
                 <span className="small muted">Na base</span><br />
@@ -155,7 +155,7 @@ export default function Pacotes({ ir }) {
     <div className="stack">
       <div className="card">
         <div className="row between" style={{ gap: 12, flexWrap: 'wrap' }}>
-          <Chips valor={tab} onChange={setTab} opcoes={[['base', 'Na base'], ['rua', 'Com motoristas'], ['tratados', 'Tratados']]} />
+          <div className="row" style={{ gap: 12, flexWrap: 'wrap' }}><Chips valor={tab} onChange={setTab} opcoes={[['base', 'Na base'], ['rua', 'Com motoristas'], ['tratados', 'Tratados']]} />{tab === 'base' && <OcultarTodos prefixo="base:" rotulo="detalhes" />}</div>
           <input className="inp" placeholder="Buscar por código, cliente, motorista…" value={busca} onChange={(e) => setBusca(e.target.value)} style={{ width: 280 }} aria-label="Buscar" />
         </div>
         <div style={{ marginTop: 12 }}>

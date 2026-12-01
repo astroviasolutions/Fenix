@@ -84,3 +84,44 @@ export const Delta = ({ atual, anterior }) => {
   const d = (atual - anterior) / anterior;
   return <span className={d >= 0 ? 'up' : 'down'}>{d >= 0 ? '▲' : '▼'} {Math.abs(Math.round(d * 100))}% vs. período anterior</span>;
 };
+
+/* ---------- ocultar listas: botão "Ocultar / Mostrar", lembra a escolha ---------- */
+const K_OCULTOS = 'fenix_ocultos';
+const lerOcultos = () => { try { return JSON.parse(localStorage.getItem(K_OCULTOS) || '{}'); } catch { return {}; } };
+const gravarOculto = (id, v) => { try { const m = lerOcultos(); if (v) m[id] = true; else delete m[id]; localStorage.setItem(K_OCULTOS, JSON.stringify(m)); } catch { /* sem storage */ } };
+export function ocultarTodos(prefixo, valor) {
+  try { const m = lerOcultos(); for (const k of Object.keys(m)) if (k.startsWith(prefixo)) delete m[k]; localStorage.setItem(K_OCULTOS, JSON.stringify(m)); } catch { /* sem storage */ }
+  window.dispatchEvent(new CustomEvent('fenix-oculto', { detail: { prefixo, valor } }));
+}
+/* `tudo`: esconde tudo do card menos a primeira linha (cabeçalho). Sem `tudo`: esconde a próxima lista/tabela depois deste botão. */
+export function OcultarBtn({ id, tudo = false, rotulo = 'lista' }) {
+  const ref = useRef(null);
+  const [oculto, setOculto] = useState(() => !!lerOcultos()[id]);
+  useEffect(() => {
+    const b = ref.current; if (!b) return undefined;
+    if (tudo) {   // por classe no card: o que for aparecendo depois também fica escondido
+      const card = b.closest('.card'); if (!card) return undefined;
+      card.classList.toggle('oculto-tudo', oculto);
+      return () => card.classList.remove('oculto-tudo');
+    }
+    let el = b.parentElement?.nextElementSibling, alvo = null;
+    while (el) { if (el.matches('.list, .tbl-wrap, .grid, .stack')) { alvo = el; break; } el = el.nextElementSibling; }
+    if (alvo) alvo.style.display = oculto ? 'none' : '';
+    return () => { if (alvo) alvo.style.display = ''; };
+  }, [oculto, tudo]);
+  useEffect(() => {
+    const f = (e) => { if (id.startsWith(e.detail.prefixo)) setOculto(e.detail.valor); };
+    window.addEventListener('fenix-oculto', f);
+    return () => window.removeEventListener('fenix-oculto', f);
+  }, [id]);
+  const alt = () => { const v = !oculto; setOculto(v); gravarOculto(id, v); };
+  return <button ref={ref} type="button" className="btn sm" onClick={alt} aria-expanded={!oculto} title={oculto ? `Mostrar ${rotulo}` : `Ocultar ${rotulo}`}>{oculto ? `Mostrar ${rotulo}` : `Ocultar ${rotulo}`}</button>;
+}
+export function OcultarTodos({ prefixo, rotulo = 'todos' }) {
+  return (
+    <span className="row" style={{ gap: 6 }}>
+      <button type="button" className="btn sm" onClick={() => ocultarTodos(prefixo, true)}>Ocultar {rotulo}</button>
+      <button type="button" className="btn sm" onClick={() => ocultarTodos(prefixo, false)}>Mostrar {rotulo}</button>
+    </span>
+  );
+}

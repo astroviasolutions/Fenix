@@ -37,6 +37,7 @@ create table if not exists public.empresas (
   nome text not null,
   tarifa integer not null default 0 check (tarifa >= 0),          -- centavos que a parceira paga por pacote
   prazo_dias integer not null default 1 check (prazo_dias >= 0)
+  ,modalidades jsonb                        -- regras de cobrança por tipo (null = tarifa fixa por pacote)
 );
 
 create table if not exists public.motoristas (
@@ -160,6 +161,20 @@ create table if not exists public.custos_veiculo (
 create index if not exists custos_veiculo_data on public.custos_veiculo (data);
 create index if not exists custos_veiculo_veiculo on public.custos_veiculo (veiculo_id);
 
+-- O que o parceiro mandou de cada tipo de cobrança, por dia (ex.: TX Log).
+create table if not exists public.cobrancas (
+  id uuid primary key default gen_random_uuid(),
+  data date not null,
+  empresa_id uuid not null references public.empresas(id) on delete cascade,
+  modalidade text not null,
+  nfs integer not null default 0,
+  qtd integer not null default 0,
+  base integer not null default 0,
+  obs text,
+  unique (data, empresa_id, modalidade)
+);
+create index if not exists cobrancas_data on public.cobrancas (data);
+
 
 create table if not exists public.ajustes (
   id integer primary key default 1 check (id = 1),                -- uma única linha
@@ -186,6 +201,7 @@ alter table public.veiculos    enable row level security;
 alter table public.contagens   enable row level security;
 alter table public.entradas    enable row level security;
 alter table public.custos_veiculo enable row level security;
+alter table public.cobrancas enable row level security;
 alter table public.conferencias enable row level security;
 alter table public.ajustes     enable row level security;
 
@@ -193,7 +209,7 @@ alter table public.ajustes     enable row level security;
 do $$
 declare t text;
 begin
-  foreach t in array array['empresas','motoristas','romaneios','paradas','lancamentos','acertos','veiculos','ajustes','contagens','conferencias','entradas','custos_veiculo'] loop
+  foreach t in array array['empresas','motoristas','romaneios','paradas','lancamentos','acertos','veiculos','ajustes','contagens','conferencias','entradas','custos_veiculo','cobrancas'] loop
     execute format('drop policy if exists dono_total on public.%I', t);
     execute format('create policy dono_total on public.%I for all to authenticated using ((select public.eh_dono())) with check ((select public.eh_dono()))', t);
   end loop;
@@ -282,7 +298,7 @@ grant execute on function public.eh_dono() to authenticated;
 -- Permissões de tabela: o Supabase novo não dá nada ao 'authenticated'. O RLS acima é quem filtra.
 revoke all on all tables in schema public from anon;
 grant select, insert, update, delete on public.empresas, public.motoristas, public.romaneios, public.paradas,
-  public.lancamentos, public.acertos, public.veiculos, public.contagens, public.conferencias, public.entradas, public.custos_veiculo, public.ajustes to authenticated;
+  public.lancamentos, public.acertos, public.veiculos, public.contagens, public.conferencias, public.entradas, public.custos_veiculo, public.cobrancas, public.ajustes to authenticated;
 grant select, update on public.perfis to authenticated;
 grant select, insert, update, delete on all tables in schema public to service_role;   -- Edge Functions (backup, motorista-login)
 grant usage on schema public to service_role;

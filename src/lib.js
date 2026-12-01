@@ -147,6 +147,15 @@ export function pacotesPeriodo(S, { ini, fim, empresaId = '', motoristaId = '' }
   return [...mapa.values()].map((x) => ({ ...x, qtd: x.manual ?? x.bipado, diverge: x.manual != null && x.bipado > 0 && x.manual !== x.bipado }));
 }
 
+/* Cobrança por tipo (parceiro com regras diferentes): receita = nº de notas × valor por nota + pacotes × valor por pacote + base × %. */
+export const receitaModalidade = (mod, c) => (c.nfs || 0) * (mod.porNf || 0) + (c.qtd || 0) * (mod.porPacote || 0) + Math.round((c.base || 0) * (mod.pct || 0));
+export const temModalidades = (e) => !!(e?.modalidades && e.modalidades.length);
+export function receitaCobrancas(S, empresaId, ini, fim) {
+  const e = S.empresas.find((x) => x.id === empresaId);
+  const mods = new Map((e?.modalidades || []).map((m) => [m.id, m]));
+  return (S.cobrancas || []).filter((c) => c.empresaId === empresaId && c.data >= ini && c.data <= fim).reduce((t, c) => t + (mods.has(c.modalidade) ? receitaModalidade(mods.get(c.modalidade), c) : 0), 0);
+}
+
 export function agregarPacotes(S, filtros) {
   const emp = new Map(S.empresas.map((e) => [e.id, e]));
   const o = { total: 0, receita: 0, semTarifa: false, porMotorista: {}, porEmpresa: {}, porMotEmp: {}, porDia: {}, divergencias: [] };
@@ -158,9 +167,10 @@ export function agregarPacotes(S, filtros) {
     if (x.motoristaId) { const pm = (o.porMotEmp[x.motoristaId] ||= {}); pm[x.empresaId] = (pm[x.empresaId] || 0) + x.qtd; }
     o.porDia[x.data] = (o.porDia[x.data] || 0) + x.qtd;
     const e = emp.get(x.empresaId);
-    if (e?.tarifa > 0) o.receita += x.qtd * e.tarifa; else o.semTarifa = true;
+    if (temModalidades(e)) { /* receita vem da cobrança por tipo, somada abaixo */ } else if (e?.tarifa > 0) o.receita += x.qtd * e.tarifa; else o.semTarifa = true;
     if (x.diverge) o.divergencias.push(x);
   }
+  if (!filtros.motoristaId) for (const e of S.empresas) if (temModalidades(e) && (!filtros.empresaId || filtros.empresaId === e.id)) o.receita += receitaCobrancas(S, e.id, filtros.ini, filtros.fim);
   return o;
 }
 
@@ -283,7 +293,7 @@ export function fluxoPeriodo(S, ini, fim) {
    entradas (parceiros) − motoristas − fixas (só na 1ª quinzena do mês) − combustível − impostos. */
 export function resultadoQuinzena(S, q) {
   const u = agregarPacotes(S, { ini: q.ini, fim: q.fim });
-  const entradas = S.empresas.map((e) => ({ id: e.id, nome: e.nome, qtd: u.porEmpresa[e.id] || 0, valor: (u.porEmpresa[e.id] || 0) * (e.tarifa || 0), semTarifa: !(e.tarifa > 0) && (u.porEmpresa[e.id] || 0) > 0 })).filter((x) => x.qtd > 0);
+  const entradas = S.empresas.map((e) => { const mod = temModalidades(e); const cob = mod ? receitaCobrancas(S, e.id, q.ini, q.fim) : 0; return { id: e.id, nome: e.nome, qtd: u.porEmpresa[e.id] || 0, valor: mod ? cob : (u.porEmpresa[e.id] || 0) * (e.tarifa || 0), semTarifa: !mod && !(e.tarifa > 0) && (u.porEmpresa[e.id] || 0) > 0, cobranca: mod }; }).filter((x) => x.qtd > 0 || x.valor > 0);
   const motoristas = S.motoristas.map((m) => ({ id: m.id, nome: m.nome, acerto: acertoQuinzena(S, m, q) })).filter((x) => x.acerto.bruto > 0);
   const custoMot = motoristas.reduce((t, x) => t + x.acerto.bruto, 0);
   const receita = entradas.reduce((t, x) => t + x.valor, 0);
@@ -314,7 +324,8 @@ export function painelEmpresas(S, q, hojeISO, motoristaId = '') {
     /* NA BASE = o que nunca saiu (aguardando distribuir) + o que voltou da rua e ainda não teve destino.
        Registros do dia de referência não entram: ainda estão com o motorista. */
     const reent = regs.reduce((t, c) => t + (c.ocorrencias || []).filter((o) => o.status === 'reentrega').reduce((a, o) => a + o.qtd, 0), 0);
-    const aguardando = Math.max(0, entrou - Math.max(0, regs.reduce((t, c) => t + (c.saiu || 0), 0) - reent));
+    /* distribuído = o que saiu; se só foram lançadas entregues (sem "saiu"), elas contam como distribuídas */
+    const aguardando = Math.max(0, entrou - Math.max(0, regs.reduce((t, c) => t + Math.max(c.saiu || 0, c.qtd || 0), 0) - reent));
     let voltaram = 0, semMotivoBase = 0; const abertas = [], voltaramSem = [];
     for (const c of regs) {
       if (c.data === hojeISO || c.saiu == null) continue;
@@ -334,7 +345,7 @@ export function painelEmpresas(S, q, hojeISO, motoristaId = '') {
     const entrouQ = entradas.filter((x) => x.data >= q.ini && x.data <= q.fim).reduce((t, x) => t + x.qtd, 0);
     const saiuQ = doPeriodo.reduce((t, c) => t + (c.saiu || 0), 0);
     const entreguesQ = doPeriodo.reduce((t, c) => t + (c.qtd || 0), 0);
-    const recebe = e.tarifa > 0 ? entreguesQ * e.tarifa : 0;
+    const recebe = temModalidades(e) ? (motoristaId ? 0 : receitaCobrancas(S, e.id, q.ini, q.fim)) : (e.tarifa > 0 ? entreguesQ * e.tarifa : 0);
     let paga = 0;
     for (const m of S.motoristas) {
       if (m.tipo === 'fixo' || (motoristaId && m.id !== motoristaId)) continue;
@@ -367,6 +378,7 @@ export function vinculos(S, tipo, id) {
     const rs = S.romaneios.filter((r) => r.empresaId === id), rids = new Set(rs.map((r) => r.id));
     add('Lançamentos da Contagem', S.contagens.filter((c) => c.empresaId === id).length);
     add('Entradas lançadas', S.entradas.filter((e) => e.empresaId === id).length);
+    add('Lançamentos de cobrança por tipo', (S.cobrancas || []).filter((c) => c.empresaId === id).length);
     add('Fechamentos / conferências', S.conferencias.filter((c) => c.empresaId === id).length);
     add('Cargas (romaneios) importadas', rs.length);
     add('Paradas dessas cargas', S.paradas.filter((p) => rids.has(p.romaneioId)).length);

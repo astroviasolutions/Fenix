@@ -14,7 +14,7 @@ const nuvem = temServidor;
 
 export const vazio = () => ({
   v: 1, demo: false,
-  empresas: [], motoristas: [], romaneios: [], paradas: [], lancamentos: [], acertos: [], veiculos: [], custos_veiculo: [],
+  empresas: [], motoristas: [], romaneios: [], paradas: [], lancamentos: [], acertos: [], veiculos: [], custos_veiculo: [], cobrancas: [],
   entradas: [],       // pacotes que chegaram de cada empresa: { data, empresaId, qtd, obs }
   contagens: [],      // lançamento manual: { data, motoristaId, empresaId, qtd }
   conferencias: [],   // conferência com o parceiro: { ini, empresaId, informado, ajuste }
@@ -165,9 +165,17 @@ export const act = {
   }),
   excluirEmpresa: (id) => setState((s) => {
     const rids = new Set(s.romaneios.filter((r) => r.empresaId === id).map((r) => r.id));
-    return { ...s, contagens: s.contagens.filter((c) => c.empresaId !== id), entradas: s.entradas.filter((e) => e.empresaId !== id), conferencias: s.conferencias.filter((c) => c.empresaId !== id),
+    return { ...s, contagens: s.contagens.filter((c) => c.empresaId !== id), cobrancas: s.cobrancas.filter((c) => c.empresaId !== id), entradas: s.entradas.filter((e) => e.empresaId !== id), conferencias: s.conferencias.filter((c) => c.empresaId !== id),
       paradas: s.paradas.filter((p) => !rids.has(p.romaneioId)), romaneios: s.romaneios.filter((r) => !rids.has(r.id)),
       motoristas: s.motoristas.map((m) => { if (!m.porParceiro || !(id in m.porParceiro)) return m; const { [id]: _x, ...resto } = m.porParceiro; return { ...m, porParceiro: resto }; }), empresas: s.empresas.filter((e) => e.id !== id) };
+  }),
+  /* cobrança por tipo (parceiro com regras diferentes): grava nº de notas, pacotes e valor-base de um tipo num dia; tudo zero apaga */
+  cobrancaSet: (data, empresaId, modalidade, patch) => setState((s) => {
+    const ex = s.cobrancas.find((c) => c.data === data && c.empresaId === empresaId && c.modalidade === modalidade);
+    const n = (v) => Math.max(0, Math.round(Number(v) || 0));
+    const novo = { id: ex?.id || uid(), data, empresaId, modalidade, nfs: ex?.nfs || 0, qtd: ex?.qtd || 0, base: ex?.base || 0, obs: ex?.obs || '', ...Object.fromEntries(Object.entries(patch).map(([k, v]) => [k, k === 'obs' ? v : n(v)])) };
+    const resto = s.cobrancas.filter((c) => c !== ex);
+    return { ...s, cobrancas: !novo.nfs && !novo.qtd && !novo.base ? resto : [...resto, novo] };
   }),
   /* exclusão em lote (uma confirmação só): romaneios com as paradas deles; paradas soltas */
   excluirRomaneios: (ids) => setState((s) => { const x = new Set(ids); return { ...s, romaneios: s.romaneios.filter((r) => !x.has(r.id)), paradas: s.paradas.filter((p) => !x.has(p.romaneioId)) }; }),
@@ -228,7 +236,8 @@ const snake = (k) => k.replace(/[A-Z]/g, (c) => '_' + c.toLowerCase());
 const RENOMEAR = { lancId: 'lancamento_id' };
 /* tabela → colunas (nomes do app) e, por tabela, o que vira data/numérico */
 const TAB = {
-  empresas: ['id', 'nome', 'tarifa', 'prazoDias'],
+  empresas: ['id', 'nome', 'tarifa', 'prazoDias', 'modalidades'],
+  cobrancas: ['id', 'data', 'empresaId', 'modalidade', 'nfs', 'qtd', 'base', 'obs'],
   entradas: ['id', 'data', 'empresaId', 'qtd', 'obs'],
   motoristas: ['id', 'nome', 'tipo', 'valor', 'ativo', 'porParceiro'],       // userId só pela Edge Function
   romaneios: ['id', 'data', 'empresaId', 'arquivo', 'finalizado'],

@@ -2,8 +2,9 @@ import { useState } from 'react';
 import { brl, uid, vinculos } from '../lib.js';
 import { act, aguardarGravacao, getState, marcarLogin, useStore } from '../store.js';
 import { loginMotorista, temServidor } from '../auth.js';
-import { Icon, Money } from '../ui.jsx';
+import { Icon, Money, OcultarBtn } from '../ui.jsx';
 import ConfirmarExclusao from './ConfirmarExclusao.jsx';
+import Modalidades from './Modalidades.jsx';
 
 /* grava só ao sair do campo (evita regravar a cada tecla) */
 const Texto = ({ valor, onSave, ...r }) => <input className="inp" defaultValue={valor} key={valor} onBlur={(e) => e.target.value.trim() && e.target.value !== valor && onSave(e.target.value.trim())} {...r} />;
@@ -65,7 +66,7 @@ export default function Ajustes() {
   return (
     <div className="stack">
       <div className="card">
-        <h2>Motoristas</h2>
+        <div className="row between" style={{ gap: 8 }}><h2>Motoristas</h2><OcultarBtn id="aj:mot" rotulo="lista" /></div>
         <p className="sub">Quanto cada um recebe. Fixos têm salário mensal (a quinzena paga metade). Os demais recebem por pacote entregue; deixe em branco para usar o valor padrão.</p>
         <div className="list">
           {S.motoristas.map((x) => (
@@ -106,14 +107,15 @@ export default function Ajustes() {
         <label className="f" style={{ maxWidth: 320, marginBottom: 14 }}>Contagem automática de pacotes
           <select className="sel" value={S.ajustes.contarPor || 'entregue'} onChange={(ev) => act.ajustes({ contarPor: ev.target.value })}><option value="entregue">Só os entregues (baixados)</option><option value="carga">Toda a carga distribuída ao motorista</option></select></label>
         <label className="f" style={{ maxWidth: 320 }}>Valor padrão por pacote entregue (motoristas)<Money valor={S.ajustes.valorPadrao} onChange={(v) => act.ajustes({ valorPadrao: v })} /></label>
-        <h2 style={{ marginTop: 24 }}>Parceiros ({S.empresas.length})</h2>
+        <div className="row between" style={{ gap: 8, marginTop: 24 }}><h2>Parceiros ({S.empresas.length})</h2><OcultarBtn id="aj:emp" rotulo="lista" /></div>
         <p className="sub">“Recebe por pacote” é o valor que o parceiro paga à Fenix. Sem ele, entradas e resultado não aparecem. Serviços separados, como o cartão da Total, entram como um parceiro à parte. O prazo diz em quantos dias a entrega ainda conta como no prazo.</p>
         <div className="list">
           {S.empresas.map((x) => (
             <div className="item" key={x.id} style={{ alignItems: 'end' }}>
               <label className="f" style={{ flex: '2 1 180px' }}>Nome<Texto valor={x.nome} onSave={(v) => act.upd('empresas', x.id, { nome: v })} /></label>
-              <label className="f" style={{ flex: '1 1 130px' }}>Recebe por pacote<Money valor={x.tarifa} onChange={(v) => act.upd('empresas', x.id, { tarifa: v })} /></label>
+              <label className="f" style={{ flex: '1 1 130px' }}>{x.modalidades?.length ? 'Tarifa (não usada)' : 'Recebe por pacote'}<Money valor={x.tarifa} onChange={(v) => act.upd('empresas', x.id, { tarifa: v })} /></label>
               <label className="f" style={{ flex: '1 1 100px' }}>Prazo (dias)<input className="inp" type="number" min="0" max="30" value={x.prazoDias} onChange={(ev) => act.upd('empresas', x.id, { prazoDias: Math.max(0, Number(ev.target.value) || 0) })} /></label>
+              <Modalidades e={x} />
               <button className="btn sm danger" onClick={() => setExcl({ tipo: 'empresa', id: x.id })} aria-label={`Remover ${x.nome}`}><Icon n="x" size={14} /></button>
             </div>
           ))}

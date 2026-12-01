@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { dataBR, STATUS } from '../lib.js';
 import { act, useStore } from '../store.js';
-import { Chips, Icon, Modal, Vazio } from '../ui.jsx';
+import { Chips, Icon, Modal, OcultarBtn, Vazio } from '../ui.jsx';
 import BaixaLote from './BaixaLote.jsx';
 
 const tom = (s) => (s === 'entregue' ? 'ok' : s === 'pendente' ? '' : 'bad');
@@ -39,7 +39,7 @@ export default function Entregas() {
       </div>
 
       <div className="card">
-        <h2>Paradas ({lista.length})</h2>
+        <div className="row between" style={{ gap: 8 }}><h2>Paradas ({lista.length})</h2><OcultarBtn id="par:lista" rotulo="lista" /></div>
         <p className="sub">{lista.reduce((t, p) => t + p.pacotes.length, 0)} pacotes · toque numa parada para ver os detalhes · marque várias para dar baixa de uma vez</p>
         <div className="row" style={{ gap: 10, flexWrap: 'wrap', marginBottom: 8 }}>
           <button className="btn sm" onClick={() => setMarc(new Set(lista.map((p) => p.id)))}>Marcar as {lista.length} do filtro</button>
