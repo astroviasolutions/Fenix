@@ -350,3 +350,31 @@ export function painelEmpresas(S, q, hojeISO, motoristaId = '') {
     return { empresa: e, entradas, entrou, entrouQ, saiuQ, entregues, encerrados, falta, rota, emRota, naBase, aguardando, voltaram, abertas, voltaramSem, semMotivoBase, entreguesQ, recebe, paga, fica: recebe - paga, informado, erros, semEntrada: !entradas.length && entregues > 0 };
   });
 }
+
+
+/* O que está ligado a um motorista, empresa ou veículo e seria apagado junto com ele. Devolve [[rótulo, quantidade]] só com o que existe. */
+export function vinculos(S, tipo, id) {
+  const l = [];
+  const add = (r, n, fica = false) => { if (n > 0) l.push([r, n, fica]); };   // fica = continua existindo, só perde o vínculo
+  if (tipo === 'motorista') {
+    const cs = S.contagens.filter((c) => c.motoristaId === id), ac = S.acertos.filter((a) => a.motoristaId === id);
+    add(`Lançamentos da Contagem (${cs.reduce((t, c) => t + (c.qtd || 0), 0)} pacotes entregues)`, cs.length);
+    add('Acertos de comissão', ac.length);
+    add('Pagamentos desses acertos no Caixa', ac.filter((a) => a.lancId).length);
+    add('Paradas atribuídas a ele (ficam sem motorista)', S.paradas.filter((p) => p.motoristaId === id).length, true);
+    add('Veículos vinculados (ficam sem motorista)', S.veiculos.filter((v) => v.motoristaId === id).length, true);
+  } else if (tipo === 'empresa') {
+    const rs = S.romaneios.filter((r) => r.empresaId === id), rids = new Set(rs.map((r) => r.id));
+    add('Lançamentos da Contagem', S.contagens.filter((c) => c.empresaId === id).length);
+    add('Entradas lançadas', S.entradas.filter((e) => e.empresaId === id).length);
+    add('Fechamentos / conferências', S.conferencias.filter((c) => c.empresaId === id).length);
+    add('Cargas (romaneios) importadas', rs.length);
+    add('Paradas dessas cargas', S.paradas.filter((p) => rids.has(p.romaneioId)).length);
+    add('Motoristas com valor específico para este parceiro', S.motoristas.filter((m) => m.porParceiro && id in m.porParceiro).length);
+  } else if (tipo === 'veiculo') {
+    const cs = S.custos_veiculo.filter((c) => c.veiculoId === id);
+    add(`Custos lançados (${(cs.reduce((t, c) => t + c.valor, 0) / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })})`, cs.length);
+    add('Saídas correspondentes no Caixa', cs.filter((c) => c.lancId).length);
+  }
+  return l;
+}

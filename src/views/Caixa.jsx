@@ -102,7 +102,7 @@ export default function Caixa({ ir }) {
                 <span className="row">
                   <b className={l.tipo === 'entrada' ? 'up' : ''}>{l.tipo === 'entrada' ? '+' : '−'} {brl(l.valor)}</b>
                   {l.categoria !== CAT_COMISSAO && <button className={`chip ${l.pago ? 'on' : ''}`} onClick={() => act.upd('lancamentos', l.id, { pago: !l.pago })}>{l.pago ? (l.tipo === 'entrada' ? 'Recebido' : 'Pago') : 'Previsto'}</button>}
-                  <button className="btn sm danger" onClick={() => window.confirm('Excluir este lançamento?') && act.del('lancamentos', l.id)} aria-label="Excluir lançamento"><Icon n="x" size={14} /></button>
+                  <button className="btn sm danger" onClick={() => { const cv = l.origem === 'veiculo' && S.custos_veiculo.find((c) => c.lancId === l.id); if (cv) { if (window.confirm('Este lançamento vem de um custo de veículo. Apagar o custo do veículo também? (As duas coisas saem juntas.)')) act.custoDel(cv.id); } else if (window.confirm('Excluir este lançamento?')) act.del('lancamentos', l.id); }} aria-label="Excluir lançamento"><Icon n="x" size={14} /></button>
                 </span>
               </div>
             ))}

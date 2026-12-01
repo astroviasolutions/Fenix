@@ -1,8 +1,9 @@
 import { useState } from 'react';
-import { brl, uid } from '../lib.js';
+import { brl, uid, vinculos } from '../lib.js';
 import { act, aguardarGravacao, getState, marcarLogin, useStore } from '../store.js';
 import { loginMotorista, temServidor } from '../auth.js';
 import { Icon, Money } from '../ui.jsx';
+import ConfirmarExclusao from './ConfirmarExclusao.jsx';
 
 /* grava só ao sair do campo (evita regravar a cada tecla) */
 const Texto = ({ valor, onSave, ...r }) => <input className="inp" defaultValue={valor} key={valor} onBlur={(e) => e.target.value.trim() && e.target.value !== valor && onSave(e.target.value.trim())} {...r} />;
@@ -47,6 +48,7 @@ function LoginMotorista({ m }) {
 }
 
 export default function Ajustes() {
+  const [excl, setExcl] = useState(null);      // { tipo: 'motorista' | 'empresa', id } — toda exclusão passa pela confirmação
   const S = useStore();
   const [m, setM] = useState({ nome: '', tipo: 'pacote', valor: 0 });
   const [e, setE] = useState({ nome: '', tarifa: 0, prazoDias: 1 });
@@ -81,7 +83,7 @@ export default function Ajustes() {
                 </details>
               )}
               {temServidor && <LoginMotorista m={x} />}
-              <button className="btn sm danger" onClick={() => window.confirm(`Remover ${x.nome}? As paradas dele ficam sem motorista.`) && (act.del('motoristas', x.id), S.paradas.filter((p) => p.motoristaId === x.id).forEach((p) => act.upd('paradas', p.id, { motoristaId: null })))} aria-label={`Remover ${x.nome}`}><Icon n="x" size={14} /></button>
+              <button className="btn sm danger" onClick={() => setExcl({ tipo: 'motorista', id: x.id })} aria-label={`Remover ${x.nome}`}><Icon n="x" size={14} /></button>
             </div>
           ))}
         </div>
@@ -112,7 +114,7 @@ export default function Ajustes() {
               <label className="f" style={{ flex: '2 1 180px' }}>Nome<Texto valor={x.nome} onSave={(v) => act.upd('empresas', x.id, { nome: v })} /></label>
               <label className="f" style={{ flex: '1 1 130px' }}>Recebe por pacote<Money valor={x.tarifa} onChange={(v) => act.upd('empresas', x.id, { tarifa: v })} /></label>
               <label className="f" style={{ flex: '1 1 100px' }}>Prazo (dias)<input className="inp" type="number" min="0" max="30" value={x.prazoDias} onChange={(ev) => act.upd('empresas', x.id, { prazoDias: Math.max(0, Number(ev.target.value) || 0) })} /></label>
-              <button className="btn sm danger" disabled={S.romaneios.some((r) => r.empresaId === x.id)} title={S.romaneios.some((r) => r.empresaId === x.id) ? 'Tem romaneios importados' : ''} onClick={() => act.del('empresas', x.id)} aria-label={`Remover ${x.nome}`}><Icon n="x" size={14} /></button>
+              <button className="btn sm danger" onClick={() => setExcl({ tipo: 'empresa', id: x.id })} aria-label={`Remover ${x.nome}`}><Icon n="x" size={14} /></button>
             </div>
           ))}
         </div>
@@ -171,6 +173,10 @@ export default function Ajustes() {
         </div>
         {S.demo && <p className="small warn" style={{ marginTop: 10 }}>Os dados atuais são fictícios de demonstração ({brl(S.ajustes.saldoInicial)} de saldo inicial é inventado).</p>}
       </div>
+      {excl && (() => { const alvo = (excl.tipo === 'motorista' ? S.motoristas : S.empresas).find((x) => x.id === excl.id); return alvo ? (
+        <ConfirmarExclusao aberto fechar={() => setExcl(null)} titulo={excl.tipo === 'motorista' ? 'Excluir motorista' : 'Excluir parceiro'} nome={alvo.nome} itens={vinculos(S, excl.tipo, alvo.id)}
+          onConfirm={() => (excl.tipo === 'motorista' ? act.excluirMotorista(alvo.id) : act.excluirEmpresa(alvo.id))} />
+      ) : null; })()}
     </div>
   );
 }

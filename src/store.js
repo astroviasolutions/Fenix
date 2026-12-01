@@ -14,7 +14,7 @@ const nuvem = temServidor;
 
 export const vazio = () => ({
   v: 1, demo: false,
-  empresas: [], motoristas: [], romaneios: [], paradas: [], lancamentos: [], acertos: [], veiculos: [],
+  empresas: [], motoristas: [], romaneios: [], paradas: [], lancamentos: [], acertos: [], veiculos: [], custos_veiculo: [],
   entradas: [],       // pacotes que chegaram de cada empresa: { data, empresaId, qtd, obs }
   contagens: [],      // lançamento manual: { data, motoristaId, empresaId, qtd }
   conferencias: [],   // conferência com o parceiro: { ini, empresaId, informado, ajuste }
@@ -146,6 +146,29 @@ export const act = {
     act.upd('paradas', p.id, { motoristaId: motoristaId || p.motoristaId, bipados: bip, bipadoEm: Object.keys(bip).length === p.pacotes.length ? new Date().toISOString() : p.bipadoEm || null });
     return { ok: true, parada: p, completa: Object.keys(bip).length === p.pacotes.length };
   },
+  /* ---------- veículos: custos por placa viram saída no Caixa (abatem da carteira) ---------- */
+  custoAdd: (veiculoId, { data, tipo, descricao = '', valor, litros = null, km = null, categoria, rotulo }) => {
+    const v = getState().veiculos.find((x) => x.id === veiculoId);
+    const lancId = act.add('lancamentos', { data, tipo: 'saida', categoria, pago: true, venc: data, origem: 'veiculo', descricao: `Veículo ${v?.placa || ''} · ${rotulo}${descricao ? ` · ${descricao}` : ''}`, valor });
+    return act.add('custos_veiculo', { veiculoId, data, tipo, descricao, valor, litros, km, lancId });
+  },
+  custoDel: (id) => setState((s) => { const c = s.custos_veiculo.find((x) => x.id === id); return { ...s, custos_veiculo: s.custos_veiculo.filter((x) => x.id !== id), lancamentos: s.lancamentos.filter((l) => l.id !== c?.lancId) }; }),
+  /* excluir com tudo que está ligado (a tela pede confirmação mostrando o que será apagado) */
+  excluirVeiculo: (id) => setState((s) => {
+    const cs = s.custos_veiculo.filter((c) => c.veiculoId === id), lids = new Set(cs.map((c) => c.lancId).filter(Boolean));
+    return { ...s, custos_veiculo: s.custos_veiculo.filter((c) => c.veiculoId !== id), lancamentos: s.lancamentos.filter((l) => !lids.has(l.id)), veiculos: s.veiculos.filter((v) => v.id !== id) };
+  }),
+  excluirMotorista: (id) => setState((s) => {
+    const ac = s.acertos.filter((a) => a.motoristaId === id), lids = new Set(ac.map((a) => a.lancId).filter(Boolean));
+    return { ...s, contagens: s.contagens.filter((c) => c.motoristaId !== id), acertos: s.acertos.filter((a) => a.motoristaId !== id), lancamentos: s.lancamentos.filter((l) => !lids.has(l.id)),
+      paradas: s.paradas.map((p) => (p.motoristaId === id ? { ...p, motoristaId: null } : p)), veiculos: s.veiculos.map((v) => (v.motoristaId === id ? { ...v, motoristaId: null } : v)), motoristas: s.motoristas.filter((m) => m.id !== id) };
+  }),
+  excluirEmpresa: (id) => setState((s) => {
+    const rids = new Set(s.romaneios.filter((r) => r.empresaId === id).map((r) => r.id));
+    return { ...s, contagens: s.contagens.filter((c) => c.empresaId !== id), entradas: s.entradas.filter((e) => e.empresaId !== id), conferencias: s.conferencias.filter((c) => c.empresaId !== id),
+      paradas: s.paradas.filter((p) => !rids.has(p.romaneioId)), romaneios: s.romaneios.filter((r) => !rids.has(r.id)),
+      motoristas: s.motoristas.map((m) => { if (!m.porParceiro || !(id in m.porParceiro)) return m; const { [id]: _x, ...resto } = m.porParceiro; return { ...m, porParceiro: resto }; }), empresas: s.empresas.filter((e) => e.id !== id) };
+  }),
   /* exclusão em lote (uma confirmação só): romaneios com as paradas deles; paradas soltas */
   excluirRomaneios: (ids) => setState((s) => { const x = new Set(ids); return { ...s, romaneios: s.romaneios.filter((r) => !x.has(r.id)), paradas: s.paradas.filter((p) => !x.has(p.romaneioId)) }; }),
   excluirParadas: (ids) => setState((s) => { const x = new Set(ids); return { ...s, paradas: s.paradas.filter((p) => !x.has(p.id)) }; }),
@@ -212,7 +235,8 @@ const TAB = {
   paradas: ['id', 'romaneioId', 'motoristaId', 'endereco', 'bairro', 'cidade', 'cliente', 'pacotes', 'status', 'baixaEm', 'gps', 'bipados', 'bipadoEm'],
   lancamentos: ['id', 'data', 'tipo', 'categoria', 'descricao', 'valor', 'pago', 'venc', 'origem'],
   acertos: ['id', 'motoristaId', 'ini', 'fim', 'descontos', 'aprovadoEm', 'lancId'],
-  veiculos: ['id', 'placa', 'motoristaId', 'rastreadorId', 'instalado'],
+  veiculos: ['id', 'placa', 'motoristaId', 'rastreadorId', 'instalado', 'ativo', 'modelo', 'obs'],
+  custos_veiculo: ['id', 'veiculoId', 'data', 'tipo', 'descricao', 'valor', 'litros', 'km', 'lancId'],
   contagens: ['id', 'data', 'motoristaId', 'empresaId', 'qtd', 'saiu', 'ocorrencias'],
   conferencias: ['id', 'ini', 'empresaId', 'informado', 'ajuste'],
 };

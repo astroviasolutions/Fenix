@@ -11,6 +11,7 @@ const Romaneio = lazy(() => import('./views/Romaneio.jsx'));
 const Contagem = lazy(() => import('./views/Contagem.jsx'));
 const Resultado = lazy(() => import('./views/Resultado.jsx'));
 const Entregas = lazy(() => import('./views/Entregas.jsx'));
+const Veiculos = lazy(() => import('./views/Veiculos.jsx'));
 const Pacotes = lazy(() => import('./views/Pacotes.jsx'));
 const Motorista = lazy(() => import('./views/Motorista.jsx'));
 const Comissao = lazy(() => import('./views/Comissao.jsx'));
@@ -25,11 +26,12 @@ const NAV = [
   ['comissao', 'Comissão', 'Acerto quinzenal dos motoristas, com vales e descontos', 'percent', Comissao],
   ['resultado', 'Resultado', 'Entradas, saídas e sobra de cada quinzena', 'chart', Resultado],
   ['caixa', 'Caixa', 'Entradas, saídas e previsão', 'wallet', Caixa],
+  ['veiculos', 'Veículos', 'Custos por placa: abastecimento, pneu, manutenção. Saem do Caixa sozinhos', 'truck', Veiculos],
   ['ajustes', 'Ajustes', 'Motoristas, parceiros, fixas e impostos', 'sliders', Ajustes],
   /* módulo de cargas: desligado por padrão (Ajustes) */
   ['romaneio', 'Cargas', 'Suba o romaneio do parceiro (PDF ou Excel) para ter endereços e entregas por parada', 'upload', Romaneio],
   ['paradas', 'Paradas', 'Todas as paradas das cargas importadas e o que já foi baixado', 'box', Entregas],
-  ['motorista', 'Motorista', 'Como o motorista vê e dá baixa no celular', 'truck', Motorista],
+  ['motorista', 'Motorista', 'Como o motorista vê e dá baixa no celular', 'scan', Motorista],
   ['rastreador', 'Rastreador', 'Veículos e integração com rastreamento', 'pin', Rastreador],
 ];
 const OPCIONAIS = new Set(['romaneio', 'paradas', 'motorista', 'rastreador']);   // só aparecem com o módulo de cargas ligado em Ajustes

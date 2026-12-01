@@ -1,11 +1,14 @@
 import { useState } from 'react';
 import { act, useStore } from '../store.js';
+import { vinculos } from '../lib.js';
 import { Icon, Vazio } from '../ui.jsx';
+import ConfirmarExclusao from './ConfirmarExclusao.jsx';
 
 export default function Rastreador() {
   const S = useStore();
   const [f, setF] = useState({ placa: '', motoristaId: '', rastreadorId: '' });
-  const add = () => { act.add('veiculos', { placa: f.placa.trim().toUpperCase(), motoristaId: f.motoristaId || null, rastreadorId: f.rastreadorId.trim(), instalado: false }); setF({ placa: '', motoristaId: '', rastreadorId: '' }); };
+  const [excl, setExcl] = useState(null);
+  const add = () => { act.add('veiculos', { placa: f.placa.trim().toUpperCase(), motoristaId: f.motoristaId || null, rastreadorId: f.rastreadorId.trim(), instalado: false, ativo: true, modelo: '', obs: '' }); setF({ placa: '', motoristaId: '', rastreadorId: '' }); };
 
   return (
     <div className="stack">
@@ -31,11 +34,12 @@ export default function Rastreador() {
             <div className="item" key={v.id}>
               <span><b>{v.placa}</b><br /><span className="muted small">{S.motoristas.find((m) => m.id === v.motoristaId)?.nome || 'Sem motorista'}{v.rastreadorId ? ` · rastreador ${v.rastreadorId}` : ''}</span></span>
               <span className="row"><button className={`chip ${v.instalado ? 'on' : ''}`} onClick={() => act.upd('veiculos', v.id, { instalado: !v.instalado })}>{v.instalado ? 'Rastreador instalado' : 'Aguardando instalação'}</button>
-                <button className="btn sm danger" onClick={() => act.del('veiculos', v.id)} aria-label="Remover veículo"><Icon n="x" size={14} /></button></span>
+                <button className="btn sm danger" onClick={() => setExcl(v.id)} aria-label="Remover veículo"><Icon n="x" size={14} /></button></span>
             </div>
           ))}</div>
         )}
       </div>
+      {excl && (() => { const v = S.veiculos.find((x) => x.id === excl); return v ? <ConfirmarExclusao aberto fechar={() => setExcl(null)} titulo="Excluir veículo" nome={`o veículo ${v.placa}`} itens={vinculos(S, 'veiculo', v.id)} onConfirm={() => act.excluirVeiculo(v.id)} /> : null; })()}
     </div>
   );
 }
