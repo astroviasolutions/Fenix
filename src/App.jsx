@@ -11,7 +11,6 @@ const Romaneio = lazy(() => import('./views/Romaneio.jsx'));
 const Contagem = lazy(() => import('./views/Contagem.jsx'));
 const Resultado = lazy(() => import('./views/Resultado.jsx'));
 const Entregas = lazy(() => import('./views/Entregas.jsx'));
-const Dashboard = lazy(() => import('./views/Dashboard.jsx'));
 const Pacotes = lazy(() => import('./views/Pacotes.jsx'));
 const Motorista = lazy(() => import('./views/Motorista.jsx'));
 const Comissao = lazy(() => import('./views/Comissao.jsx'));
@@ -20,8 +19,7 @@ const Rastreador = lazy(() => import('./views/Rastreador.jsx'));
 const Ajustes = lazy(() => import('./views/Ajustes.jsx'));
 
 const NAV = [
-  ['painel', 'Painel', 'Como está a operação hoje', 'home', Painel],
-  ['dashboard', 'Dashboard', 'Gráficos do período: entregas por dia, clientes, motoristas, base e dinheiro', 'chart', Dashboard],
+  ['painel', 'Painel', 'Visão geral em gráficos: evolução, quem mais entregou e faturou, clientes e motoristas', 'home', Painel],
   ['contagem', 'Contagem', 'Onde tudo é lançado: pacotes que saíram, entregues e o que ficou em base', 'grid', Contagem],
   ['entregas', 'Entregas', 'Onde estão os pacotes: na base, com os motoristas, e o que fazer com cada um', 'box', Pacotes],
   ['comissao', 'Comissão', 'Acerto quinzenal dos motoristas, com vales e descontos', 'percent', Comissao],
