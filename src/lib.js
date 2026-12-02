@@ -132,7 +132,7 @@ export function pacotesPeriodo(S, { ini, fim, empresaId = '', motoristaId = '' }
   const no = (data, m, e) => {
     const k = `${data}|${m || '_'}|${e}`;
     let x = mapa.get(k);
-    if (!x) { x = { data, motoristaId: m || null, empresaId: e, manual: null, saiu: null, ocorrencias: null, bipado: 0 }; mapa.set(k, x); }
+    if (!x) { x = { data, motoristaId: m || null, empresaId: e, manual: null, saiu: null, ocorrencias: null, modais: null, bipado: 0 }; mapa.set(k, x); }
     return x;
   };
   const passa = (data, m, e) => data >= ini && data <= fim && (!empresaId || e === empresaId) && (!motoristaId || m === motoristaId);
@@ -143,7 +143,7 @@ export function pacotesPeriodo(S, { ini, fim, empresaId = '', motoristaId = '' }
     const r = rom.get(p.romaneioId);
     if (r && passa(r.data, p.motoristaId, r.empresaId)) no(r.data, p.motoristaId, r.empresaId).bipado += p.pacotes.length;
   }
-  for (const c of S.contagens || []) if (passa(c.data, c.motoristaId, c.empresaId)) { const x = no(c.data, c.motoristaId, c.empresaId); x.manual = c.qtd ?? null; x.saiu = c.saiu ?? null; x.ocorrencias = c.ocorrencias ?? null; }
+  for (const c of S.contagens || []) if (passa(c.data, c.motoristaId, c.empresaId)) { const x = no(c.data, c.motoristaId, c.empresaId); x.manual = c.qtd ?? null; x.saiu = c.saiu ?? null; x.ocorrencias = c.ocorrencias ?? null; x.modais = c.modais ?? null; }
   return [...mapa.values()].map((x) => ({ ...x, qtd: x.manual ?? x.bipado, diverge: x.manual != null && x.bipado > 0 && x.manual !== x.bipado }));
 }
 
@@ -324,14 +324,18 @@ export function painelEmpresas(S, q, hojeISO, motoristaId = '') {
   const contagens = S.contagens || [], entradasTodas = S.entradas || [];
   const nomeM = (id) => S.motoristas.find((m) => m.id === id)?.nome || '—';
   return S.empresas.map((e) => {
-    const entradas = entradasTodas.filter((x) => x.empresaId === e.id).sort((a, b) => b.data.localeCompare(a.data));
+    const mods = e.modalidades || [];
+    const cobRegs = temModalidades(e) ? (S.cobrancas || []).filter((c) => c.empresaId === e.id) : [];
+    /* parceiro com cobrança por tipo: os pacotes lançados por tipo ("o parceiro mandou") também são a ENTRADA dele */
+    const entradasCob = cobRegs.filter((c) => c.qtd > 0).map((c) => ({ id: `cob:${c.id}`, data: c.data, qtd: c.qtd, obs: mods.find((m) => m.id === c.modalidade)?.nome || '', origem: 'cobranca', cob: c }));
+    const entradas = [...entradasTodas.filter((x) => x.empresaId === e.id), ...entradasCob].sort((a, b) => b.data.localeCompare(a.data));
     const entrou = entradas.reduce((t, x) => t + x.qtd, 0);
     const regs = contagens.filter((c) => c.empresaId === e.id);
     const entregues = regs.reduce((t, c) => t + (c.qtd || 0), 0);
     const encerrados = regs.reduce((t, c) => t + (c.ocorrencias || []).filter((o) => o.status === 'encerrado').reduce((a, o) => a + o.qtd, 0), 0);
     const falta = Math.max(0, entrou - entregues - encerrados);
     const regsM = motoristaId ? regs.filter((c) => c.motoristaId === motoristaId) : regs;   // com filtro de motorista: só o que é dele
-    const rota = regsM.filter((c) => c.data === hojeISO && c.saiu != null).map((c) => ({ motoristaId: c.motoristaId, nome: nomeM(c.motoristaId), n: Math.max(0, c.saiu - (c.qtd || 0)) })).filter((x) => x.n > 0);
+    const rota = regsM.filter((c) => c.data === hojeISO && c.saiu != null).map((c) => ({ motoristaId: c.motoristaId, nome: nomeM(c.motoristaId), n: Math.max(0, c.saiu - (c.qtd || 0)), tipos: Object.entries(c.modais || {}).map(([id, v]) => ({ m: mods.find((x) => x.id === id), n: Math.max(0, (v.saiu || 0) - (v.qtd || 0)) })).filter((t) => t.m && t.n > 0) })).filter((x) => x.n > 0);
     const emRota = Math.min(rota.reduce((t, x) => t + x.n, 0), falta);
     /* NA BASE = o que nunca saiu (aguardando distribuir) + o que voltou da rua e ainda não teve destino.
        Registros do dia de referência não entram: ainda estão com o motorista. */
@@ -371,7 +375,19 @@ export function painelEmpresas(S, q, hojeISO, motoristaId = '') {
     for (const c of regs) if (c.saiu != null && (c.qtd || 0) > c.saiu) erros.push({ tipo: 'mais_que_saiu', motoristaId: c.motoristaId, texto: `${nomeM(c.motoristaId)} em ${c.data.slice(8)}/${c.data.slice(5, 7)}: entregou ${c.qtd}, mas só saíram ${c.saiu}.`, n: c.qtd - c.saiu });
     if (informado != null && informado !== entreguesQ) erros.push({ tipo: 'parceiro_difere', texto: `O parceiro informa ${informado} na quinzena e foram lançados ${entreguesQ} (dif ${informado - entreguesQ > 0 ? '+' : ''}${informado - entreguesQ}).`, n: informado - entreguesQ });
     const tipos = temModalidades(e) ? resumoModalidades(S, e.id, q.ini, q.fim).linhas : [];
-    return { empresa: e, tipos, entradas, entrou, entrouQ, saiuQ, entregues, encerrados, falta, rota, emRota, naBase, aguardando, voltaram, abertas, voltaramSem, semMotivoBase, entreguesQ, recebe, paga, fica: recebe - paga, informado, erros, semEntrada: !entradas.length && entregues > 0 };
+    /* estoque por tipo: quanto o parceiro mandou de cada tipo, quanto já foi entregue, quanto está na base e quanto está com motoristas */
+    const porTipo = mods.map((m) => {
+      const entrouM = cobRegs.filter((c) => c.modalidade === m.id).reduce((t, c) => t + (c.qtd || 0), 0);
+      let saiuM = 0, entM = 0, reentM = 0, encM = 0, voltouM = 0, ruaM = 0;
+      for (const c of regs) {
+        const mm = c.modais?.[m.id];
+        if (mm) { saiuM += mm.saiu || 0; entM += mm.qtd || 0; const f = Math.max(0, (mm.saiu || 0) - (mm.qtd || 0)); if (c.data === hojeISO) ruaM += f; else voltouM += f; }
+        for (const o of c.ocorrencias || []) if (o.modalidade === m.id) { if (o.status === 'reentrega') reentM += o.qtd; if (o.status === 'encerrado') encM += o.qtd; }
+      }
+      const aguardM = Math.max(0, entrouM - Math.max(0, saiuM - reentM));
+      return { m, entrou: entrouM, entregues: entM, encerrados: encM, comMotoristas: ruaM, naBase: aguardM + Math.max(0, voltouM - reentM - encM) };
+    });
+    return { empresa: e, tipos, porTipo, entradas, entrou, entrouQ, saiuQ, entregues, encerrados, falta, rota, emRota, naBase, aguardando, voltaram, abertas, voltaramSem, semMotivoBase, entreguesQ, recebe, paga, fica: recebe - paga, informado, erros, semEntrada: !entradas.length && entregues > 0 };
   });
 }
 

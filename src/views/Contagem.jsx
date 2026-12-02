@@ -8,6 +8,7 @@ import { Ferramentas, ImportarPlanilha } from './ControleExcel.jsx';
 import Fechamento from './Fechamento.jsx';
 import { consumirNav } from '../nav.js';
 import Entrada from './EntradaModal.jsx';
+import EstoqueTipos from './EstoqueTipos.jsx';
 import { FECHA, MOTIVOS, NovaOcorrencia, SITUACAO, nomeMotivo, somaOc } from './ocorrencias.jsx';
 
 const DIAS = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
@@ -52,8 +53,8 @@ function CobrancaCliente({ e, d, q, porDia }) {
             <div className="row between small" style={{ gap: 8, flexWrap: 'wrap' }}><span><b>{m.nome}</b> <span className="muted">· {regra(m)}</span></span><b>{brl(rec)}</b></div>
             {porDia ? (
               <div className="row" style={{ gap: 12, flexWrap: 'wrap', marginTop: 6 }}>
-                {(m.porNf > 0 || m.pct > 0 || m.porPacote === 0) && <label className="small row" style={{ gap: 6 }}>Notas<input className="cel" inputMode="numeric" key={`n${c.nfs}`} defaultValue={c.nfs || ''} onBlur={(ev) => act.cobrancaSet(d, e.id, m.id, { nfs: num_(ev.target.value) })} aria-label={`Notas de ${m.nome}`} /></label>}
-                {m.porPacote > 0 && <label className="small row" style={{ gap: 6 }}>Pacotes<input className="cel" inputMode="numeric" key={`q${c.qtd}`} defaultValue={c.qtd || ''} onBlur={(ev) => act.cobrancaSet(d, e.id, m.id, { qtd: num_(ev.target.value) })} aria-label={`Pacotes de ${m.nome}`} /></label>}
+                {<label className="small row" style={{ gap: 6 }}>Notas<input className="cel" inputMode="numeric" key={`n${c.nfs}`} defaultValue={c.nfs || ''} onBlur={(ev) => act.cobrancaSet(d, e.id, m.id, { nfs: num_(ev.target.value) })} aria-label={`Notas de ${m.nome}`} /></label>}
+                {<label className="small row" style={{ gap: 6 }}>Pacotes (entram no estoque)<input className="cel" inputMode="numeric" key={`q${c.qtd}`} defaultValue={c.qtd || ''} onBlur={(ev) => act.cobrancaSet(d, e.id, m.id, { qtd: num_(ev.target.value) })} aria-label={`Pacotes de ${m.nome}`} /></label>}
                 {m.pct > 0 && <label className="small row" style={{ gap: 6 }}>Valor-base (frete)<span style={{ width: 120 }}><Money valor={c.base} onChange={(v) => act.cobrancaSet(d, e.id, m.id, { base: v })} /></span></label>}
               </div>
             ) : <p className="small muted" style={{ marginTop: 4 }}>{num(c.nfs)} nota(s){m.porPacote > 0 ? ` · ${num(c.qtd)} pacote(s)` : ''}{m.pct > 0 ? ` · base ${brl(c.base)}` : ''}</p>}
@@ -65,7 +66,48 @@ function CobrancaCliente({ e, d, q, porDia }) {
 }
 
 /* Um motorista dentro do card de uma empresa: quanto saiu, quanto entregou, botões de baixa e o que ficou em base. */
-function LinhaMot({ m, e, x, r, d }) {
+function LinhaMot(props) { return temModalidades(props.e) ? <LinhaModal {...props} /> : <LinhaSimples {...props} />; }
+
+/* Parceiro com cobrança por tipo: "Fulano está com 40 da TX Log, tipo NF". Saiu e entregues são lançados por tipo; os totais somam sozinhos. */
+function LinhaModal({ m, e, x, r, d }) {
+  const mods = e.modalidades || [], modais = x?.modais || {};
+  const totSaiu = mods.reduce((t, k) => t + (modais[k.id]?.saiu || 0), 0), totEnt = mods.reduce((t, k) => t + (modais[k.id]?.qtd || 0), 0);
+  const falta = Math.max(0, totSaiu - totEnt);
+  const sem = Math.max(0, falta - somaOc(x?.ocorrencias));
+  return (
+    <div style={{ padding: '12px 0', borderTop: '1px solid var(--line)' }}>
+      <div className="row between" style={{ gap: 10, flexWrap: 'wrap' }}>
+        <b>{m.nome}</b>
+        <span className="small">{totSaiu || totEnt ? <>com ele <b className={falta ? 'warn' : 'up'}>{num(falta)}</b> de {num(totSaiu)} · entregues <b className="up">{num(totEnt)}</b></> : <span className="muted">sem carga lançada</span>}
+          {(totSaiu > 0 || totEnt > 0 || x?.ocorrencias?.length) && <button className="btn sm danger" style={{ marginLeft: 8 }} onClick={() => { if (window.confirm(`Limpar o lançamento de ${m.nome} em ${e.nome} neste dia?`)) act.limparLancamentos(d, { empresaId: e.id, motoristaId: m.id }); }} aria-label="Limpar lançamento" title="Limpar este lançamento"><Icon n="x" size={14} /></button>}</span>
+      </div>
+      {mods.map((k, i) => {
+        const v = modais[k.id] || { saiu: 0, qtd: 0 }, f = Math.max(0, (v.saiu || 0) - (v.qtd || 0)), ex = (v.qtd || 0) > (v.saiu || 0) && v.saiu > 0 ? v.qtd - v.saiu : 0;
+        const salvar = (patch) => act.contarModal(d, m.id, e.id, k.id, patch);
+        return (
+          <div key={k.id} className="row" style={{ gap: 10, flexWrap: 'wrap', alignItems: 'center', marginTop: 8 }}>
+            <span className="small" style={{ minWidth: 130 }}><b>{k.nome}</b></span>
+            <label className="small row" style={{ gap: 6 }}>Saiu <Cel r={r * 8 + i} c={0} valor={v.saiu || null} rotulo={`Saiu (${k.nome}): ${m.nome}, ${e.nome}`} onSave={(n) => salvar({ saiu: n })} /></label>
+            <label className="small row" style={{ gap: 6 }}>Entregues <Cel r={r * 8 + i} c={1} valor={v.qtd || null} rotulo={`Entregues (${k.nome}): ${m.nome}, ${e.nome}`} onSave={(n) => salvar({ qtd: n })} /></label>
+            <button className="btn sm" onClick={() => salvar({ qtd: Math.max(0, (v.qtd || 0) - 1) })} aria-label={`Desfazer uma entrega (${k.nome})`}>−1</button>
+            <button className="btn sm ac" onClick={() => salvar({ qtd: (v.qtd || 0) + 1 })}>+1</button>
+            <button className="btn sm" onClick={() => salvar({ qtd: (v.qtd || 0) + 5 })}>+5</button>
+            {f > 0 && <button className="btn sm" onClick={() => salvar({ qtd: v.saiu })}><Icon n="check" size={14} /> Tudo</button>}
+            <span className="small">{ex ? <b className="down">ERRO: {num(ex)} a mais do que saiu</b> : f > 0 ? <b className="warn">{num(f)} com ele</b> : v.saiu ? <span className="up">✔</span> : null}</span>
+          </div>
+        );
+      })}
+      {falta > 0 && (
+        <details style={{ marginTop: 8 }}>
+          <summary className="small" style={{ cursor: 'pointer' }}>O que ficou em base: registrar motivo{sem > 0 ? <> · <span className="warn">faltam {num(sem)}</span></> : <> · <span className="up">todos registrados</span></>}</summary>
+          <div style={{ marginTop: 8 }}><NovaOcorrencia sem={sem} modalidades={mods} onAdd={(o) => act.ocorrenciaAdd(d, m.id, e.id, o)} /></div>
+        </details>
+      )}
+    </div>
+  );
+}
+
+function LinhaSimples({ m, e, x, r, d }) {
   const saiu = x?.saiu ?? null, entregues = x?.manual ?? 0;
   const falta = saiu != null ? Math.max(0, saiu - entregues) : 0;
   const excesso = saiu != null && entregues > saiu ? entregues - saiu : 0;
@@ -264,6 +306,7 @@ export default function Contagem({ ir }) {
                 </div>
                 <p style={{ margin: '10px 0 4px' }}>{info.entradas.length ? <span style={{ textTransform: 'uppercase', fontSize: 13 }}>{resumoCli(info)}</span> : <span className="muted small">Nenhuma entrada lançada. Use <b>Entrada</b> para informar quanto o cliente enviou.</span>}</p>
                 <p className="small" style={{ margin: '4px 0 6px' }}><span className="muted">{porDia ? (fMot ? `Com ${nomeM(fMot)} neste dia:` : 'Neste dia:') : `Quinzena${fMot ? ` com ${nomeM(fMot)}` : ''}:`}</span> saiu <b>{num(sai)}</b> · entregues <b className="up">{num(eg)}</b> · {bs ? <b className="warn">{num(bs)} voltaram</b> : <span className="up">nada voltou</span>}</p>
+                {temModalidades(e) && <EstoqueTipos porTipo={info.porTipo} />}
                 {temModalidades(e) && <CobrancaCliente e={e} d={d} q={q} porDia={porDia} />}
                 {porDia ? (
                   <>

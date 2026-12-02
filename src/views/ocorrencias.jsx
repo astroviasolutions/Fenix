@@ -10,14 +10,15 @@ export const FECHA = (motivo) => (motivo === 'avaria' ? 'Baixa por avaria' : mot
 export const nomeMotivo = (k) => MOTIVOS.find(([x]) => x === k)?.[1] || k;
 
 /* Registrar o que ficou em base: motivo + quantidade, e (se quiser) o código do pacote e uma anotação. Vários códigos de uma vez viram um registro por pacote. */
-export function NovaOcorrencia({ sem, onAdd }) {
-  const [f, setF] = useState({ motivo: 'devolucao', qtd: '', codigo: '', obs: '' });
+export function NovaOcorrencia({ sem, onAdd, modalidades = [] }) {
+  const [f, setF] = useState({ motivo: 'devolucao', qtd: '', codigo: '', obs: '', modalidade: '' });
   const codigos = f.codigo.split(/[\s,;]+/).map((x) => x.trim()).filter(Boolean);
   const qtd = codigos.length || Math.max(1, numeroOuNulo(f.qtd) ?? (sem || 1));
-  const adicionar = () => { onAdd({ motivo: f.motivo, qtd, codigos, obs: f.obs.trim() }); setF({ ...f, qtd: '', codigo: '', obs: '' }); };
+  const adicionar = () => { onAdd({ motivo: f.motivo, qtd, codigos, obs: f.obs.trim(), modalidade: modalidades.length ? (f.modalidade || modalidades[0].id) : null }); setF({ ...f, qtd: '', codigo: '', obs: '' }); };
   return (
     <div className="row" style={{ gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
       <select className="sel" value={f.motivo} onChange={(e) => setF({ ...f, motivo: e.target.value })} aria-label="Motivo" style={{ padding: '4px 8px' }}>{MOTIVOS.map(([k, nome]) => <option key={k} value={k}>{nome}</option>)}</select>
+      {modalidades.length > 0 && <select className="sel" value={f.modalidade || modalidades[0].id} onChange={(e) => setF({ ...f, modalidade: e.target.value })} aria-label="Tipo de cobrança" style={{ padding: '4px 8px' }}>{modalidades.map((m) => <option key={m.id} value={m.id}>{m.nome}</option>)}</select>}
       <input className="inp" inputMode="numeric" placeholder={codigos.length ? String(codigos.length) : String(sem || 1)} value={codigos.length ? '' : f.qtd} disabled={codigos.length > 0} onChange={(e) => setF({ ...f, qtd: e.target.value })} style={{ width: 64, padding: '4px 8px' }} aria-label="Quantidade" title="Quantidade" />
       <input className="inp" placeholder="Código(s) do pacote (opcional)" value={f.codigo} onChange={(e) => setF({ ...f, codigo: e.target.value })} style={{ width: 210, padding: '4px 8px' }} aria-label="Código do pacote" />
       <input className="inp" placeholder="Anotação: cliente, endereço…" value={f.obs} onChange={(e) => setF({ ...f, obs: e.target.value })} onKeyDown={(e) => e.key === 'Enter' && adicionar()} style={{ width: 210, padding: '4px 8px' }} aria-label="Anotação" />

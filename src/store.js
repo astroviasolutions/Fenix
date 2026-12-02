@@ -45,6 +45,16 @@ export function setState(fn) {
 function setRemoto(fn) { state = fn(state); subs.forEach((f) => f()); }
 export const useStore = () => useSyncExternalStore((f) => { subs.add(f); return () => subs.delete(f); }, () => state);
 
+const somaModais = (modais, k) => Object.values(modais || {}).reduce((t, v) => t + (v[k] || 0), 0);
+/* ajusta o "saiu" de um lançamento; com tipo (modalidade) mexe no tipo e refaz os totais */
+function ajustaSaiu(c, mod, delta) {
+  if (!mod) return { ...c, saiu: Math.max(0, (c.saiu || 0) + delta) || null };
+  const modais = { ...(c.modais || {}) }, cur = { saiu: 0, qtd: 0, ...(modais[mod] || {}) };
+  cur.saiu = Math.max(0, cur.saiu + delta);
+  if (!cur.saiu && !cur.qtd) delete modais[mod]; else modais[mod] = cur;
+  const tem = Object.keys(modais).length > 0;
+  return { ...c, modais: tem ? modais : null, saiu: tem ? somaModais(modais, 'saiu') || null : c.saiu, qtd: tem ? somaModais(modais, 'qtd') : c.qtd };
+}
 const mesmaChave = (data, m, e) => (c) => c.data === data && c.motoristaId === m && c.empresaId === e;
 const numOuNulo = (v) => (v === null || v === '' || v === undefined || Number.isNaN(v) ? null : Math.round(v));
 /* aplica uma mudança no lançamento de um dia × motorista × parceiro (cria se não existe, apaga se ficar vazio) */
@@ -68,30 +78,30 @@ export const act = {
   /* baixa do dia: grava a carga (saiu) e/ou as entregues (qtd) sem apagar o outro campo. patch: { saiu?, qtd? } (null limpa) */
   contarCarga: (data, motoristaId, empresaId, patch) => setState((s) => mexerContagem(s, data, motoristaId, empresaId, (c) => ({ ...c, qtd: 'qtd' in patch ? numOuNulo(patch.qtd) : c.qtd, saiu: 'saiu' in patch ? numOuNulo(patch.saiu) : c.saiu }))),
   /* vários lançamentos de uma vez (cola do Excel / importação). campo 'qtd' = entregues (padrão); 'saiu' = pacotes que saíram. */
-  contarLote: (itens, campo = 'qtd') => setState((s) => itens.reduce((acc, i) => mexerContagem(acc, i.data, i.motoristaId, i.empresaId, (c) => ({ ...c, [campo]: Math.round(i.qtd) })), s)),
+  contarLote: (itens, campo = 'qtd') => setState((s) => { const modal = new Set(s.empresas.filter((e) => e.modalidades?.length).map((e) => e.id)); return itens.filter((i) => !modal.has(i.empresaId)).reduce((acc, i) => mexerContagem(acc, i.data, i.motoristaId, i.empresaId, (c) => ({ ...c, [campo]: Math.round(i.qtd) })), s); }),
   /* ocorrência = o que ficou em base. Cada uma tem motivo, quantidade, código do pacote (opcional) e anotação, e um destino:
      aberto → reentrega (volta para a carga de outro dia) ou encerrado (devolvido ao parceiro / baixa por avaria). */
-  ocorrenciaAdd: (data, motoristaId, empresaId, { motivo, qtd = 1, codigos = [], obs = '' }) => setState((s) => mexerContagem(s, data, motoristaId, empresaId, (c) => {
-    const novos = codigos.length ? codigos.map((codigo) => ({ id: uid(), motivo, qtd: 1, codigo, obs, status: 'aberto' })) : [{ id: uid(), motivo, qtd: Math.max(1, Math.round(qtd)), codigo: '', obs, status: 'aberto' }];
+  ocorrenciaAdd: (data, motoristaId, empresaId, { motivo, qtd = 1, codigos = [], obs = '', modalidade = null }) => setState((s) => mexerContagem(s, data, motoristaId, empresaId, (c) => {
+    const novos = codigos.length ? codigos.map((codigo) => ({ id: uid(), motivo, qtd: 1, codigo, obs, modalidade, status: 'aberto' })) : [{ id: uid(), motivo, qtd: Math.max(1, Math.round(qtd)), codigo: '', obs, modalidade, status: 'aberto' }];
     return { ...c, ocorrencias: [...(c.ocorrencias || []), ...novos] };
   })),
   ocorrenciaDel: (data, motoristaId, empresaId, id) => setState((s) => {
     const o = s.contagens.find(mesmaChave(data, motoristaId, empresaId))?.ocorrencias?.find((x) => x.id === id);
-    let t = o?.status === 'reentrega' && o.destino ? mexerContagem(s, o.destino, motoristaId, empresaId, (c) => ({ ...c, saiu: Math.max(0, (c.saiu || 0) - o.qtd) || null })) : s;
+    let t = o?.status === 'reentrega' && o.destino ? mexerContagem(s, o.destino, motoristaId, empresaId, (c) => ajustaSaiu(c, o.modalidade, -o.qtd)) : s;
     return mexerContagem(t, data, motoristaId, empresaId, (c) => ({ ...c, ocorrencias: (c.ocorrencias || []).filter((x) => x.id !== id) }));
   }),
   /* reentrega soma os pacotes no "saiu" do dia de destino (mesmo motorista e parceiro); encerrar só fecha. */
   ocorrenciaTratar: (data, motoristaId, empresaId, id, acao, destino) => setState((s) => {
     const o = s.contagens.find(mesmaChave(data, motoristaId, empresaId))?.ocorrencias?.find((x) => x.id === id);
     if (!o || o.status !== 'aberto') return s;
-    let t = acao === 'reentrega' && destino ? mexerContagem(s, destino, motoristaId, empresaId, (c) => ({ ...c, saiu: (c.saiu || 0) + o.qtd })) : s;
+    let t = acao === 'reentrega' && destino ? mexerContagem(s, destino, motoristaId, empresaId, (c) => ajustaSaiu(c, o.modalidade, o.qtd)) : s;
     return mexerContagem(t, data, motoristaId, empresaId, (c) => ({ ...c, ocorrencias: c.ocorrencias.map((x) => (x.id === id ? { ...x, status: acao, destino: acao === 'reentrega' ? destino : null, tratadoEm: new Date().toISOString() } : x)) }));
   }),
   /* desfaz um tratamento (clique errado): volta a ficar aberta e tira os pacotes da carga do dia de destino */
   ocorrenciaReabrir: (data, motoristaId, empresaId, id) => setState((s) => {
     const o = s.contagens.find(mesmaChave(data, motoristaId, empresaId))?.ocorrencias?.find((x) => x.id === id);
     if (!o || o.status === 'aberto') return s;
-    let t = o.status === 'reentrega' && o.destino ? mexerContagem(s, o.destino, motoristaId, empresaId, (c) => ({ ...c, saiu: Math.max(0, (c.saiu || 0) - o.qtd) || null })) : s;
+    let t = o.status === 'reentrega' && o.destino ? mexerContagem(s, o.destino, motoristaId, empresaId, (c) => ajustaSaiu(c, o.modalidade, -o.qtd)) : s;
     return mexerContagem(t, data, motoristaId, empresaId, (c) => ({ ...c, ocorrencias: c.ocorrencias.map((x) => (x.id === id ? { ...x, status: 'aberto', destino: null, tratadoEm: null } : x)) }));
   }),
   conferir: (ini, empresaId, patch) => setState((s) => {
@@ -169,6 +179,23 @@ export const act = {
       paradas: s.paradas.filter((p) => !rids.has(p.romaneioId)), romaneios: s.romaneios.filter((r) => !rids.has(r.id)),
       motoristas: s.motoristas.map((m) => { if (!m.porParceiro || !(id in m.porParceiro)) return m; const { [id]: _x, ...resto } = m.porParceiro; return { ...m, porParceiro: resto }; }), empresas: s.empresas.filter((e) => e.id !== id) };
   }),
+  /* distribuição / baixa por tipo (modalidade) de um parceiro com regras diferentes: "Fulano está com 40 da TX Log, tipo NF".
+     Os totais (saiu e entregues) passam a ser a soma dos tipos. patch: { saiu?, qtd? } */
+  contarModal: (data, motoristaId, empresaId, modId, patch) => setState((s) => mexerContagem(s, data, motoristaId, empresaId, (c) => {
+    const modais = { ...(c.modais || {}) }, cur = { saiu: 0, qtd: 0, ...(modais[modId] || {}) };
+    const n = (v) => Math.max(0, Math.round(Number(v) || 0));
+    const novo = { ...cur, ...Object.fromEntries(Object.entries(patch).map(([k, v]) => [k, n(v)])) };
+    if (!novo.saiu && !novo.qtd) delete modais[modId]; else modais[modId] = novo;
+    const tem = Object.keys(modais).length > 0;
+    return { ...c, modais: tem ? modais : null, saiu: tem ? somaModais(modais, 'saiu') || null : null, qtd: tem ? somaModais(modais, 'qtd') : null };
+  })),
+  /* entrada por tipo: soma ao que já foi lançado no dia (notas, pacotes, valor-base) */
+  cobrancaSomar: (data, empresaId, modalidade, add) => setState((s) => {
+    const ex = s.cobrancas.find((c) => c.data === data && c.empresaId === empresaId && c.modalidade === modalidade);
+    const n = (v) => Math.max(0, Math.round(Number(v) || 0));
+    const novo = { id: ex?.id || uid(), data, empresaId, modalidade, nfs: (ex?.nfs || 0) + n(add.nfs), qtd: (ex?.qtd || 0) + n(add.qtd), base: (ex?.base || 0) + n(add.base), obs: ex?.obs || '' };
+    return { ...s, cobrancas: [...s.cobrancas.filter((c) => c !== ex), novo] };
+  }),
   /* cobrança por tipo (parceiro com regras diferentes): grava nº de notas, pacotes e valor-base de um tipo num dia; tudo zero apaga */
   cobrancaSet: (data, empresaId, modalidade, patch) => setState((s) => {
     const ex = s.cobrancas.find((c) => c.data === data && c.empresaId === empresaId && c.modalidade === modalidade);
@@ -185,7 +212,7 @@ export const act = {
   limparLancamentos: (data, { empresaId = '', motoristaId = '' } = {}) => setState((s) => {
     const alvo = s.contagens.filter((c) => c.data === data && (!empresaId || c.empresaId === empresaId) && (!motoristaId || c.motoristaId === motoristaId));
     let t = s;
-    for (const c of alvo) for (const o of c.ocorrencias || []) if (o.status === 'reentrega' && o.destino) t = mexerContagem(t, o.destino, c.motoristaId, c.empresaId, (r) => ({ ...r, saiu: Math.max(0, (r.saiu || 0) - o.qtd) || null }));
+    for (const c of alvo) for (const o of c.ocorrencias || []) if (o.status === 'reentrega' && o.destino) t = mexerContagem(t, o.destino, c.motoristaId, c.empresaId, (r) => ajustaSaiu(r, o.modalidade, -o.qtd));
     const ids = new Set(alvo.map((c) => `${c.motoristaId}|${c.empresaId}`));
     return { ...t, contagens: t.contagens.filter((c) => !(c.data === data && ids.has(`${c.motoristaId}|${c.empresaId}`))) };
   }),
@@ -193,7 +220,7 @@ export const act = {
   limparPeriodo: (ini, fim) => setState((s) => {
     const dentro = (d) => d >= ini && d <= fim;
     let t = s;
-    for (const c of s.contagens) if (dentro(c.data)) for (const o of c.ocorrencias || []) if (o.status === 'reentrega' && o.destino && !dentro(o.destino)) t = mexerContagem(t, o.destino, c.motoristaId, c.empresaId, (r) => ({ ...r, saiu: Math.max(0, (r.saiu || 0) - o.qtd) || null }));
+    for (const c of s.contagens) if (dentro(c.data)) for (const o of c.ocorrencias || []) if (o.status === 'reentrega' && o.destino && !dentro(o.destino)) t = mexerContagem(t, o.destino, c.motoristaId, c.empresaId, (r) => ajustaSaiu(r, o.modalidade, -o.qtd));
     return { ...t, contagens: t.contagens.filter((c) => !dentro(c.data)) };
   }),
   excluirRomaneio: (id) => setState((s) => ({ ...s, romaneios: s.romaneios.filter((r) => r.id !== id), paradas: s.paradas.filter((p) => p.romaneioId !== id) })),
@@ -246,7 +273,7 @@ const TAB = {
   acertos: ['id', 'motoristaId', 'ini', 'fim', 'descontos', 'aprovadoEm', 'lancId'],
   veiculos: ['id', 'placa', 'motoristaId', 'rastreadorId', 'instalado', 'ativo', 'modelo', 'obs'],
   custos_veiculo: ['id', 'veiculoId', 'data', 'tipo', 'descricao', 'valor', 'litros', 'km', 'lancId'],
-  contagens: ['id', 'data', 'motoristaId', 'empresaId', 'qtd', 'saiu', 'ocorrencias'],
+  contagens: ['id', 'data', 'motoristaId', 'empresaId', 'qtd', 'saiu', 'ocorrencias', 'modais'],
   conferencias: ['id', 'ini', 'empresaId', 'informado', 'ajuste'],
 };
 const ORDEM = Object.keys(TAB);              // pais antes dos filhos

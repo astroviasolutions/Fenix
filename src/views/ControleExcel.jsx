@@ -57,6 +57,7 @@ function Colar({ aberto, fechar, dia }) {
           style={{ fontFamily: 'ui-monospace, monospace', fontSize: 13, resize: 'both', width: '100%', minHeight: cheio ? '45dvh' : 180, whiteSpace: 'pre', overflow: 'auto' }} />
         {r && (
           <p className={r.itens.length ? '' : 'down'}>{r.itens.length ? <><b>{r.itens.length}</b> valor(es) · <b>{num(pacotes)}</b> pacotes · <b>{r.motoristas}</b> motorista(s). {r.cabecalho ? 'Cabeçalho reconhecido.' : 'Sem cabeçalho: colunas na ordem dos parceiros.'}</> : 'Não reconheci números neste texto.'}
+            {r.itens.some((i) => S.empresas.find((x) => x.id === i.empresaId)?.modalidades?.length) && <span className="warn"> Valores de parceiro com cobrança por tipo são ignorados aqui: lance por tipo na Contagem.</span>}
             {r.semParceiro > 0 && <span className="warn"> {r.semParceiro} coluna(s) com parceiro não cadastrado foram ignoradas.</span>}
             {r.semMotorista.length > 0 && <span className="warn"> Motorista não reconhecido, linhas ignoradas: {r.semMotorista.slice(0, 5).join(', ')}{r.semMotorista.length > 5 ? '…' : ''}.</span>}</p>
         )}

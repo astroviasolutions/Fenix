@@ -4,6 +4,7 @@ import { gerarPdf } from '../pdf.js';
 import { act, useStore } from '../store.js';
 import { Chips, Icon, OcultarBtn, Vazio } from '../ui.jsx';
 import Entrada from './EntradaModal.jsx';
+import EstoqueTipos from './EstoqueTipos.jsx';
 import TiposCobranca from './TiposCobranca.jsx';
 
 const grande = { font: 'italic 800 28px var(--f1)', fontVariantNumeric: 'tabular-nums' };
@@ -140,6 +141,7 @@ export default function PainelClientes({ ir }) {
                 <div className="item"><span>Paga {motorista ? `a ${motorista.nome}` : 'aos motoristas'}</span><b>− {brl(c.paga)}</b></div>
                 <div className="item"><span>Fica</span><b className={c.fica < 0 ? 'down' : 'up'}>{brl(c.fica)}</b></div>
               </div>
+              <EstoqueTipos porTipo={c.porTipo} />
               <TiposCobranca linhas={c.tipos} />
               {e.modalidades?.length > 0 && !c.tipos.length && <p className="small muted" style={{ marginTop: 10 }}>Nenhuma cobrança por tipo lançada neste período. Lance na Contagem.</p>}
               {c.erros.length > 0 && <p className="down small" style={{ marginTop: 10 }}>⚠ {c.erros.length} número(s) não batem. Veja o alerta acima.</p>}
@@ -149,7 +151,7 @@ export default function PainelClientes({ ir }) {
                   <div className="list" style={{ marginTop: 6 }}>
                     {c.entradas.map((x) => (
                       <div className="item" key={x.id}><span className="small">{dataBR(x.data).slice(0, 5)} · <b>{num(x.qtd)}</b>{x.obs ? ` · ${x.obs}` : ''}</span>
-                        <button className="btn sm danger" onClick={() => { if (window.confirm(`Excluir a entrada de ${num(x.qtd)} pacotes de ${dataBR(x.data)}?`)) act.del('entradas', x.id); }} aria-label="Excluir entrada"><Icon n="x" size={14} /></button></div>
+                        <button className="btn sm danger" onClick={() => { if (window.confirm(`Excluir a entrada de ${num(x.qtd)} pacotes de ${dataBR(x.data)}${x.origem === 'cobranca' ? ` (${x.obs})` : ''}?`)) { if (x.origem === 'cobranca') act.cobrancaSet(x.cob.data, x.cob.empresaId, x.cob.modalidade, { qtd: 0 }); else act.del('entradas', x.id); } }} aria-label="Excluir entrada"><Icon n="x" size={14} /></button></div>
                     ))}
                   </div>
                 </details>

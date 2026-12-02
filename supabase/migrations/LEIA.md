@@ -5,3 +5,4 @@ Mudanças futuras: crie `NNN_descricao.sql` aqui e aplique no projeto; mantenha 
 - `008_entradas.sql`: tabela `entradas` (pacotes que chegaram de cada empresa), com RLS só do dono.
 - `009_custos_veiculos.sql`: `veiculos.ativo/modelo/obs` e tabela `custos_veiculo` (custos por placa, geram saída no Caixa).
 - `010_cobranca_por_tipo.sql`: `empresas.modalidades` e tabela `cobrancas` (parceiro com regras de cobrança diferentes, ex.: TX Log).
+- `011_contagens_modais.sql`: `contagens.modais` (distribuição e baixa por tipo de cobrança do parceiro).

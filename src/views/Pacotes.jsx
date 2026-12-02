@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { addDias, dataBR, hoje, norm, num, painelEmpresas, quinzena } from '../lib.js';
 import { act, useStore } from '../store.js';
 import { Chips, Icon, OcultarBtn, OcultarTodos } from '../ui.jsx';
+import EstoqueTipos from './EstoqueTipos.jsx';
 import { FECHA, NovaOcorrencia, SITUACAO, nomeMotivo } from './ocorrencias.jsx';
 
 const grande = { font: 'italic 800 28px var(--f1)', fontVariantNumeric: 'tabular-nums' };
@@ -69,6 +70,7 @@ export default function Pacotes({ ir }) {
               <p className="small" style={{ marginBottom: 10 }}>
                 <span><b>{num(c.aguardando)}</b> aguardando distribuir</span> · <span><b>{num(c.voltaram)}</b> voltaram da rua</span>{c.emRota > 0 && <> · <span><b>{num(c.emRota)}</b> com motoristas hoje</span></>}
               </p>
+              <EstoqueTipos porTipo={c.porTipo} titulo="Por tipo de cobrança" />
               {c.entradas.length === 0 && <p className="small muted">Nenhuma entrada lançada para este cliente: lance em Painel ou Contagem para saber o que está aguardando.</p>}
 
               {abertas.length > 0 && (
@@ -92,7 +94,7 @@ export default function Pacotes({ ir }) {
                   {c.voltaramSem.map(({ c: reg, n }) => (
                     <details key={reg.id} style={{ borderTop: '1px solid var(--line)', padding: '8px 0' }}>
                       <summary className="small" style={{ cursor: 'pointer' }}>{dataBR(reg.data).slice(0, 5)} · <b>{nomeM(reg.motoristaId)}</b> · <b className="warn">{num(n)}</b> pacote(s): registrar motivo</summary>
-                      <div style={{ marginTop: 8 }}><NovaOcorrencia sem={n} onAdd={(o) => act.ocorrenciaAdd(reg.data, reg.motoristaId, reg.empresaId, o)} /></div>
+                      <div style={{ marginTop: 8 }}><NovaOcorrencia sem={n} modalidades={c.empresa.modalidades || []} onAdd={(o) => act.ocorrenciaAdd(reg.data, reg.motoristaId, reg.empresaId, o)} /></div>
                     </details>
                   ))}
                 </div>
@@ -121,15 +123,16 @@ export default function Pacotes({ ir }) {
           <span><span className="small muted">Ainda com os motoristas</span> <b style={grande}>{num(total)}</b></span>
         </div>
         {linhas.length === 0 ? <p className="muted">Nenhuma carga lançada neste dia. Lance em Contagem.</p> : (
-          <div className="tbl-wrap"><table className="tbl"><thead><tr><th>Motorista</th><th>Cliente</th><th className="r">Saiu</th><th className="r">Entregues</th><th className="r">Com ele</th><th>Dar baixa</th></tr></thead><tbody>
+          <div className="tbl-wrap"><table className="tbl"><thead><tr><th>Motorista</th><th>Cliente</th><th className="r">Saiu</th><th className="r">Entregues</th><th className="r">Com ele</th><th>Por tipo</th><th>Dar baixa</th></tr></thead><tbody>
             {linhas.map(({ c, falta }) => (
               <tr key={c.id}><td><b>{nomeM(c.motoristaId)}</b></td><td>{nomeE(c.empresaId)}</td><td className="r">{num(c.saiu)}</td><td className="r up">{num(c.qtd || 0)}</td>
                 <td className="r">{falta ? <b className="warn">{num(falta)}</b> : <span className="up">✔</span>}</td>
-                <td><div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
+                <td className="small">{Object.entries(c.modais || {}).map(([id, v]) => { const mm = S.empresas.find((x) => x.id === c.empresaId)?.modalidades?.find((x) => x.id === id); const f = Math.max(0, (v.saiu || 0) - (v.qtd || 0)); return mm ? <div key={id}><b>{mm.nome}</b>: {num(f)} com ele <span className="muted">({num(v.saiu || 0)} saiu)</span></div> : null; })}</td>
+                <td>{c.modais ? <button className="btn sm" onClick={() => ir('contagem', { dia, motorista: c.motoristaId, cliente: c.empresaId })}>Dar baixa por tipo na Contagem</button> : <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
                   <button className="btn sm ac" onClick={() => act.contarCarga(dia, c.motoristaId, c.empresaId, { qtd: (c.qtd || 0) + 1 })}>+1</button>
                   <button className="btn sm" onClick={() => act.contarCarga(dia, c.motoristaId, c.empresaId, { qtd: (c.qtd || 0) + 5 })}>+5</button>
                   {falta > 0 && <button className="btn sm" onClick={() => act.contarCarga(dia, c.motoristaId, c.empresaId, { qtd: c.saiu })}><Icon n="check" size={14} /> Tudo</button>}
-                </div></td></tr>
+                </div>}</td></tr>
             ))}
           </tbody></table></div>
         )}

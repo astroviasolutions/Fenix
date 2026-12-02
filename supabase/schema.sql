@@ -110,6 +110,7 @@ create table if not exists public.contagens (
   qtd integer,            -- entregues; pode ser negativo (acerto/ajuste, como na aba BASE); vazio = só a carga foi lançada
   saiu integer,           -- pacotes que saíram com o motorista (carga do dia); falta = saiu − qtd
   motivos jsonb,          -- (sem uso: substituído por ocorrencias)
+  modais jsonb,           -- distribuição/baixa por tipo de cobrança: { tipoId: { saiu, qtd } }
   ocorrencias jsonb,      -- o que ficou em base: [{ id, motivo, qtd, codigo, obs, status: aberto|reentrega|encerrado, destino }]
   unique (data, motorista_id, empresa_id)
 );
