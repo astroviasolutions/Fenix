@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { Fragment, useMemo, useState } from 'react';
 import { acertoQuinzena, addDias, brl, dataBR, hoje, num, PERIODOS, periodo, quinzena, quinzenaAnterior, quinzenaSeguinte, valorPacote } from '../lib.js';
 import { gerarPdf } from '../pdf.js';
 import { numeroOuNulo } from '../controle.js';
@@ -52,11 +52,21 @@ export default function PortalMotorista({ motoristaId }) {
     return { Sm, m };
   }, [permitido, S, D, motoristaId, nome, meu]);
   const acQ = ac ? acertoQuinzena(ac.Sm, ac.m, qz) : null;
-  const porParc = ac ? D.parceiros.map((p) => { const n = D.linhas.filter((l) => l.empresaId === p.id && l.data >= qz.ini && l.data <= qz.fim).reduce((t, l) => t + (l.qtd || 0), 0); const v = valorPacote(ac.Sm, ac.m, p.id); return { p, n, v, sub: n * v }; }).filter((x) => x.n > 0) : [];
+  /* por parceiro (TX Log, JMS...): quanto carregou, quanto entregou, quanto faltou e o valor feito; por tipo quando o parceiro tem tipos */
+  const porParc = ac ? D.parceiros.map((p) => {
+    const ls = D.linhas.filter((l) => l.empresaId === p.id && l.data >= qz.ini && l.data <= qz.fim);
+    const saiu = ls.reduce((t, l) => t + (l.saiu ?? l.qtd ?? 0), 0), n = ls.reduce((t, l) => t + (l.qtd || 0), 0), v = valorPacote(ac.Sm, ac.m, p.id);   // sem "saiu" lançado, o que entregou conta como o que carregou
+    const tipos = p.tipos.map((t) => ({ nome: t.nome, saiu: ls.reduce((a, l) => a + (l.modais?.[t.id]?.saiu || 0), 0), n: ls.reduce((a, l) => a + (l.modais?.[t.id]?.qtd || 0), 0) })).filter((t) => t.saiu || t.n);
+    return { p, saiu, n, falta: Math.max(0, saiu - n), v, sub: n * v, tipos };
+  }).filter((x) => x.saiu > 0 || x.n > 0) : [];
+  const aSaiu = porParc.reduce((t, x) => t + x.saiu, 0), aEnt = porParc.reduce((t, x) => t + x.n, 0), aFalta = porParc.reduce((t, x) => t + x.falta, 0);
+  const fixo = ac?.m.tipo === 'fixo';
   const pdfAcerto = () => gerarPdf({
     titulo: `Meu acerto · ${nome}`, subtitulo: `${dataBR(qz.ini)} a ${dataBR(qz.fim)} · ${acQ.aprovado ? 'aprovado' : 'em aberto'}`, arquivo: `acerto-${nome.replace(/\s+/g, '-').toLowerCase()}-${qz.ini}.pdf`,
-    resumo: [['Pacotes entregues', num(acQ.pacotes)], ['Bruto', brl(acQ.bruto)], ['Descontos', brl(acQ.totalDesc)], ['A receber (líquido)', brl(acQ.liquido)]],
-    colunas: ['Parceiro', 'Pacotes', 'Valor por pacote', 'Subtotal'], linhas: [...porParc.map((x) => [x.p.nome, num(x.n), brl(x.v), brl(x.sub)]), ...acQ.descontos.map((d) => [`Desconto · ${d.desc}`, '', '', `- ${brl(d.valor)}`])],
+    resumo: [['Carregou', num(aSaiu)], ['Entregou', num(aEnt)], ['Faltaram', num(aFalta)], ['Bruto', brl(acQ.bruto)], ['Descontos', brl(acQ.totalDesc)], ['A receber (líquido)', brl(acQ.liquido)]],
+    colunas: ['Parceiro', 'Carregou', 'Entregou', 'Faltaram', 'Valor por pacote', 'Valor'],
+    linhas: [...porParc.flatMap((x) => [[x.p.nome, num(x.saiu), num(x.n), num(x.falta), fixo ? '' : brl(x.v), fixo ? '' : brl(x.sub)], ...x.tipos.map((t) => [`   > ${t.nome}`, num(t.saiu), num(t.n), num(Math.max(0, t.saiu - t.n)), '', ''])]),
+      ['TOTAL', num(aSaiu), num(aEnt), num(aFalta), '', brl(acQ.bruto)], ...acQ.descontos.map((d) => [`Desconto · ${d.desc}`, '', '', '', '', `- ${brl(d.valor)}`]), ['A RECEBER', '', '', '', '', brl(acQ.liquido)]],
   });
   const acertoTab = () => (
     <div className="stack">
@@ -68,24 +78,30 @@ export default function PortalMotorista({ motoristaId }) {
           <span className={`tag ${acQ.aprovado ? 'ok' : 'warn'}`}>{acQ.aprovado ? 'Aprovado' : 'Em aberto'}</span>
         </div>
         <div className="row" style={{ gap: 30, flexWrap: 'wrap', marginTop: 14 }}>
-          <span><span className="small muted">Pacotes entregues</span><br /><b style={grande}>{num(acQ.pacotes)}</b></span>
+          <span><span className="small muted">Carregou</span><br /><b style={grande}>{num(aSaiu)}</b></span>
+          <span><span className="small muted">Entregou</span><br /><b className="up" style={grande}>{num(acQ.pacotes)}</b></span>
           <span><span className="small muted">Bruto</span><br /><b style={grande}>{brl(acQ.bruto)}</b></span>
           <span><span className="small muted">Descontos</span><br /><b className={acQ.totalDesc ? 'warn' : ''} style={grande}>{brl(acQ.totalDesc)}</b></span>
           <span><span className="small muted">A receber</span><br /><b className="up" style={grande}>{brl(acQ.liquido)}</b></span>
         </div>
         <div style={{ marginTop: 12 }}><button className="btn ac" onClick={pdfAcerto}><Icon n="print" size={18} /> Baixar meu acerto (PDF)</button></div>
       </div>
-      {ac.m.tipo === 'fixo' ? <div className="card"><p className="small muted">Seu pagamento é um valor fixo mensal; nesta quinzena entra a metade.</p></div> : (
-        <div className="card">
-          <h2>Como chegou nesse valor</h2>
-          {porParc.length === 0 ? <p className="muted">Nenhum pacote entregue nesta quinzena.</p> : (
-            <div className="tbl-wrap"><table className="tbl"><thead><tr><th>Parceiro</th><th className="r">Pacotes</th><th className="r">Valor por pacote</th><th className="r">Subtotal</th></tr></thead><tbody>
-              {porParc.map((x) => <tr key={x.p.id}><td><b>{x.p.nome}</b></td><td className="r">{num(x.n)}</td><td className="r">{brl(x.v)}</td><td className="r">{brl(x.sub)}</td></tr>)}
-            </tbody></table></div>
-          )}
-          {acQ.descontos.length > 0 && <div className="list" style={{ marginTop: 10 }}>{acQ.descontos.map((d) => <div className="item" key={d.id}><span>Desconto · {d.desc}</span><b>− {brl(d.valor)}</b></div>)}</div>}
-        </div>
-      )}
+      <div className="card">
+        <h2>Por parceiro: o que você carregou e o que fez</h2>
+        {fixo && <p className="small muted" style={{ marginBottom: 8 }}>Seu pagamento é um valor fixo mensal; nesta quinzena entra a metade ({brl(acQ.bruto)}). Abaixo, o que você carregou e entregou.</p>}
+        {porParc.length === 0 ? <p className="muted">Nada carregado nesta quinzena.</p> : (
+          <div className="tbl-wrap"><table className="tbl"><thead><tr><th>Parceiro</th><th className="r">Carregou</th><th className="r">Entregou</th><th className="r">Faltaram</th>{!fixo && <><th className="r">Valor por pacote</th><th className="r">Valor</th></>}</tr></thead><tbody>
+            {porParc.map((x) => (
+              <Fragment key={x.p.id}>
+                <tr><td><b>{x.p.nome}</b></td><td className="r">{num(x.saiu)}</td><td className="r up">{num(x.n)}</td><td className="r">{x.falta ? <b className="warn">{num(x.falta)}</b> : <span className="up">✔</span>}</td>{!fixo && <><td className="r">{brl(x.v)}</td><td className="r"><b>{brl(x.sub)}</b></td></>}</tr>
+                {x.tipos.map((t) => <tr key={t.nome}><td className="small muted" style={{ paddingLeft: 22 }}>↳ {t.nome}</td><td className="r small">{num(t.saiu)}</td><td className="r small">{num(t.n)}</td><td className="r small">{t.saiu > t.n ? num(t.saiu - t.n) : ''}</td>{!fixo && <><td /><td /></>}</tr>)}
+              </Fragment>
+            ))}
+          </tbody><tfoot><tr><td><b>Total</b></td><td className="r"><b>{num(aSaiu)}</b></td><td className="r"><b>{num(aEnt)}</b></td><td className="r"><b>{num(aFalta)}</b></td>{!fixo && <><td /><td className="r"><b>{brl(acQ.bruto)}</b></td></>}</tr></tfoot></table></div>
+        )}
+        {acQ.descontos.length > 0 && <div className="list" style={{ marginTop: 10 }}>{acQ.descontos.map((d) => <div className="item" key={d.id}><span>Desconto · {d.desc}</span><b>− {brl(d.valor)}</b></div>)}</div>}
+        <div className="row between" style={{ marginTop: 12, paddingTop: 10, borderTop: '1px solid var(--line)' }}><b>A receber</b><b className="up" style={grande}>{brl(acQ.liquido)}</b></div>
+      </div>
     </div>
   );
 
