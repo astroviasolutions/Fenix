@@ -1,9 +1,11 @@
-import { lazy, Suspense, useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { sair, sessaoAtual, temServidor } from './auth.js';
 import Login from './Login.jsx';
 import { encerrarNuvem, iniciarNuvem, useStore, useSync } from './store.js';
+import { hoje } from './lib.js';
 import { logoRedonda, useTema } from './theme.js';
 import { definirNav } from './nav.js';
+import { lembretes, useVisto } from './lembretes.js';
 import { Icon } from './ui.jsx';
 
 const Painel = lazy(() => import('./views/Painel.jsx'));
@@ -57,6 +59,7 @@ export default function App() {
   const [tema, alternar] = useTema();
   const S = useStore();
   const sync = useSync();
+  const visto = useVisto();
   const [sessao, setSessao] = useState(undefined);
   const [pronto, setPronto] = useState(!temServidor);
   const [erroNuvem, setErroNuvem] = useState('');
@@ -77,6 +80,16 @@ export default function App() {
   }, [sessao]);
   const [menuAberto, setMenuAberto] = useState(() => { try { return localStorage.getItem(K_MENU) === '1'; } catch { return false; } });
   useEffect(() => { try { localStorage.setItem(K_MENU, menuAberto ? '1' : '0'); } catch { /* sem storage */ } }, [menuAberto]);
+  /* aviso do navegador quando chega NF nova (só se o dono ligou, e com o sistema aberto) */
+  const novasNF = (S.notas || []).filter((n) => n.criadoEm && n.criadoEm > visto).length;
+  const anteriorNF = useRef(novasNF);
+  useEffect(() => {
+    if (sessao?.papel === 'dono' && novasNF > anteriorNF.current && typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+      let ligado = false; try { ligado = localStorage.getItem('fenix_aviso_nf') === '1'; } catch { /* sem storage */ }
+      if (ligado) { try { new Notification('Fenix · nova nota fiscal', { body: `${novasNF} nota(s) nova(s) dos motoristas.` }); } catch { /* sem permissão */ } }
+    }
+    anteriorNF.current = novasNF;
+  }, [novasNF, sessao]);
   useEffect(() => { try { localStorage.setItem(K_ABA, aba); } catch { /* sem storage */ } }, [aba]);
 
   /* brilho que segue o mouse nos cartões */
@@ -122,6 +135,8 @@ export default function App() {
   }
 
   const usaCargas = !!S.ajustes.usaCargas;
+  const lem = lembretes(S, hoje(), visto);
+  const contagem = { painel: lem.length, entregas: lem.filter((x) => x.aba === 'entregas').length, comissao: lem.filter((x) => x.aba === 'comissao').length };
   const menu = NAV.filter((n) => usaCargas || !OPCIONAIS.has(n[0]));
   const [, titulo, sub, , Tela] = menu.find((n) => n[0] === aba) || menu[0];
   return (
@@ -133,7 +148,7 @@ export default function App() {
         </button>
         {menu.map(([id, nome, , icone]) => (
           <button key={id} className={aba === id ? 'on' : ''} onClick={() => setAba(id)} title={nome} aria-label={nome} aria-current={aba === id ? 'page' : undefined}>
-            <Icon n={icone} /><span className="lbl">{nome}</span>
+            <Icon n={icone} /><span className="lbl">{nome}</span>{contagem[id] > 0 && <span className="badge" aria-label={`${contagem[id]} lembrete(s)`}>{contagem[id]}</span>}
           </button>
         ))}
         <span className="sp" />

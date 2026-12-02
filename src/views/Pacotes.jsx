@@ -1,5 +1,7 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { addDias, dataBR, hoje, norm, num, painelEmpresas, quinzena } from '../lib.js';
+import { consumirNav } from '../nav.js';
+import { marcarVisto } from '../lembretes.js';
 import { act, urlAnexo, useStore } from '../store.js';
 import { Chips, Icon, OcultarBtn, OcultarTodos } from '../ui.jsx';
 import EstoqueTipos from './EstoqueTipos.jsx';
@@ -14,10 +16,13 @@ const diasDesde = (d, h) => Math.max(0, Math.round((new Date(h + 'T12:00:00') - 
 export default function Pacotes({ ir }) {
   const S = useStore();
   const h = hoje();
-  const [tab, setTab] = useState('base');
+  const [inicial] = useState(() => consumirNav() || {});
+  const [tab, setTab] = useState(inicial.aba || 'base');
+  const [sitNf, setSitNf] = useState('todas');
   const [cli, setCli] = useState('');
   const [busca, setBusca] = useState('');
   const [dia, setDia] = useState(h);
+  useEffect(() => { if (tab === 'notas') marcarVisto(); }, [tab]);   // abrir as notas = ver as notas
   const pe = useMemo(() => painelEmpresas(S, quinzena(h), h), [S, h]);
   const vis = pe.filter((c) => !cli || c.empresa.id === cli);
   const nomeM = (id) => S.motoristas.find((m) => m.id === id)?.nome || '—';
@@ -142,10 +147,10 @@ export default function Pacotes({ ir }) {
 
   /* ---- NOTAS FISCAIS enviadas pelos motoristas ---- */
   const notasFiscais = () => {
-    const lista = (S.notas || []).filter((n) => (!cli || n.empresaId === cli) && (!nb || norm(`${n.numero} ${nomeM(n.motoristaId)} ${nomeE(n.empresaId)} ${n.obs || ''}`).includes(nb))).sort((a, b) => b.data.localeCompare(a.data));
+    const lista = (S.notas || []).filter((n) => (sitNf === 'todas' || n.status === sitNf) && (!cli || n.empresaId === cli) && (!nb || norm(`${n.numero} ${nomeM(n.motoristaId)} ${nomeE(n.empresaId)} ${n.obs || ''}`).includes(nb))).sort((a, b) => b.data.localeCompare(a.data));
     return (
       <div className="card">
-        <div className="row between" style={{ gap: 10, flexWrap: 'wrap', marginBottom: 10 }}><h2 style={{ margin: 0 }}>Notas fiscais dos motoristas ({lista.length})</h2><span className="small muted">{lista.filter((n) => n.status === 'pendente').length} pendente(s)</span></div>
+        <div className="row between" style={{ gap: 10, flexWrap: 'wrap', marginBottom: 10 }}><h2 style={{ margin: 0 }}>Notas fiscais dos motoristas ({lista.length})</h2><Chips valor={sitNf} onChange={setSitNf} opcoes={[['todas', 'Todas'], ['pendente', 'Pendentes'], ['entregue', 'Entregues']]} /></div>
         {lista.length === 0 ? <p className="muted">Nenhuma nota enviada ainda. Os motoristas enviam pelo login deles.</p> : (
           <div className="tbl-wrap"><table className="tbl"><thead><tr><th>Dia</th><th>Motorista</th><th>Cliente</th><th>NF</th><th className="r">Volumes</th><th>Situação</th><th /></tr></thead><tbody>
             {lista.map((n) => (

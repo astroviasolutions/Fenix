@@ -214,7 +214,7 @@ export const act = {
       return;
     }
     const mid = getState().motoristas[0]?.id;
-    act.add('notas', { data: dia, motoristaId: motoristaId || mid, empresaId: empresaId || null, numero, volumes, status: 'pendente', obs, entregueEm: null, arquivo: arquivo ? `demo:${arquivo.name}` : null });
+    act.add('notas', { data: dia, motoristaId: motoristaId || mid, empresaId: empresaId || null, numero, volumes, status: 'pendente', obs, entregueEm: null, arquivo: arquivo ? `demo:${arquivo.name}` : null, criadoEm: new Date().toISOString() });
   },
   nfStatus: async (id, status) => {
     if (papel === 'motorista') {
@@ -293,6 +293,12 @@ export const act = {
 /* ===================== driver de nuvem ===================== */
 let papel = null;            // 'dono' | 'motorista' | null
 let canal = null, timer = 0;
+/* o dono recebe as NFs novas dos motoristas sem precisar recarregar: confere a cada 45 s */
+export async function atualizarNotas() {
+  if (!nuvem || papel !== 'dono') return;
+  const c = await sb(); const linhas = (await lerTudo(c, 'notas')).map((r) => deLinha('notas', r));
+  setRemoto((s) => (JSON.stringify(s.notas) === JSON.stringify(linhas) ? s : { ...s, notas: linhas }));
+}
 
 const snake = (k) => k.replace(/[A-Z]/g, (c) => '_' + c.toLowerCase());
 const RENOMEAR = { lancId: 'lancamento_id' };
@@ -300,7 +306,7 @@ const RENOMEAR = { lancId: 'lancamento_id' };
 const TAB = {
   empresas: ['id', 'nome', 'tarifa', 'prazoDias', 'modalidades'],
   cobrancas: ['id', 'data', 'empresaId', 'modalidade', 'nfs', 'qtd', 'base', 'obs'],
-  notas: ['id', 'data', 'motoristaId', 'empresaId', 'numero', 'volumes', 'status', 'obs', 'entregueEm', 'arquivo'],
+  notas: ['id', 'data', 'motoristaId', 'empresaId', 'numero', 'volumes', 'status', 'obs', 'entregueEm', 'arquivo', 'criadoEm'],
   entradas: ['id', 'data', 'empresaId', 'qtd', 'obs'],
   motoristas: ['id', 'nome', 'tipo', 'valor', 'ativo', 'porParceiro'],       // userId só pela Edge Function
   romaneios: ['id', 'data', 'empresaId', 'arquivo', 'finalizado'],
@@ -492,6 +498,7 @@ export async function iniciarNuvem(p) {
         const l = s.paradas.slice(); l[i] = novo; return { ...s, paradas: l };
       });
     }).subscribe();
+    timer = setInterval(() => atualizarNotas().catch(() => {}), 45000);
   } else {
     await carregarMotorista();
     if (minha !== geracao) return;

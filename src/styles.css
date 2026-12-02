@@ -278,3 +278,8 @@ label.f { display: grid; gap: 6px; font-size: 13px; color: var(--tx2); }
 
 /* listas ocultáveis (botão Ocultar/Mostrar): esconde tudo do card menos o cabeçalho */
 .card.oculto-tudo > :not(:first-child) { display: none !important; }
+
+/* número de lembretes no menu */
+.rail button { position: relative; }
+.rail .badge { position: absolute; top: 2px; right: 2px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: var(--bad, #d9463a); color: #fff; font: 700 11px/18px var(--f2); text-align: center; }
+.rail.open .badge { position: static; margin-left: auto; }
