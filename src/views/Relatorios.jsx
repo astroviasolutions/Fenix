@@ -102,7 +102,7 @@ export default function Relatorios({ ir }) {
       id: 'notas', nome: 'Notas fiscais dos motoristas', desc: 'NFs enviadas pelos motoristas, com volumes e se já foram entregues.', usa: 'período · cliente · motorista',
       monta: () => {
         const ns = (S.notas || []).filter((n) => n.data >= q.ini && n.data <= q.fim && (!cli || n.empresaId === cli) && (!mot || n.motoristaId === mot)).sort((a, b) => a.data.localeCompare(b.data));
-        return { titulo: 'Notas fiscais dos motoristas', subtitulo: sub, arquivo: `notas-fiscais-${q.ini}.pdf`, resumo: [['Notas', num(ns.length)], ['Pendentes', num(ns.filter((n) => n.status === 'pendente').length)]], colunas: ['Dia', 'Motorista', 'Cliente', 'NF', 'Volumes', 'Situação'], linhas: ns.map((n) => [dataBR(n.data), nomeM(n.motoristaId), nomeE(n.empresaId), n.numero, num(n.volumes), n.status === 'entregue' ? 'Entregue' : 'Pendente']) };
+        return { titulo: 'Notas fiscais dos motoristas', subtitulo: sub, arquivo: `notas-fiscais-${q.ini}.pdf`, resumo: [['Notas', num(ns.length)], ['Pendentes', num(ns.filter((n) => n.status === 'pendente').length)]], colunas: ['Dia', 'Motorista', 'Cliente', 'NF', 'Volumes', 'Anexo', 'Situação'], linhas: ns.map((n) => [dataBR(n.data), nomeM(n.motoristaId), nomeE(n.empresaId), n.numero, num(n.volumes), n.arquivo ? 'Sim' : '', n.status === 'entregue' ? 'Entregue' : 'Pendente']) };
       },
     },
   ];

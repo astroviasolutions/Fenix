@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { addDias, dataBR, hoje, num, PERIODOS, periodo } from '../lib.js';
 import { gerarPdf } from '../pdf.js';
 import { numeroOuNulo } from '../controle.js';
-import { act, useStore } from '../store.js';
+import { act, urlAnexo, useStore } from '../store.js';
 import { Chips, Icon } from '../ui.jsx';
 
 const grande = { font: 'italic 800 28px var(--f1)', fontVariantNumeric: 'tabular-nums' };
@@ -14,7 +14,7 @@ function useDados(S, motoristaId) {
       return {
         linhas: S.portal.linhas.map((l) => ({ data: l.data, empresaId: l.empresa_id, saiu: l.saiu, qtd: l.qtd, modais: l.modais })),
         parceiros: S.portal.parceiros.map((p) => ({ id: p.id, nome: p.nome, tipos: p.tipos || [] })),
-        notas: S.portal.notas.map((n) => ({ id: n.id, data: n.data, empresaId: n.empresa_id, numero: n.numero, volumes: n.volumes, status: n.status, obs: n.obs })),
+        notas: S.portal.notas.map((n) => ({ id: n.id, data: n.data, empresaId: n.empresa_id, numero: n.numero, volumes: n.volumes, status: n.status, obs: n.obs, arquivo: n.arquivo })),
       };
     }
     return {
@@ -132,13 +132,23 @@ export default function PortalMotorista({ motoristaId }) {
 
   /* ---------- notas fiscais ---------- */
   const [nf, setNf] = useState({ empresaId: '', numero: '', volumes: '1', obs: '' });
+  const [arquivo, setArquivo] = useState(null);
+  const [enviando, setEnviando] = useState(false);
   const [filtroNf, setFiltroNf] = useState('pendente');
   const notas = D.notas.filter((n) => filtroNf === 'todas' || n.status === filtroNf).sort((a, b) => b.data.localeCompare(a.data));
   const pendentes = D.notas.filter((n) => n.status === 'pendente').length;
-  const enviar = () => {
-    const numero = nf.numero.trim(); if (!numero) return;
-    act.nfAdd({ empresaId: nf.empresaId || D.parceiros[0]?.id || null, numero, volumes: Math.max(0, numeroOuNulo(nf.volumes) ?? 1), obs: nf.obs.trim(), motoristaId });
-    setNf({ ...nf, numero: '', volumes: '1', obs: '' });
+  const enviar = async () => {
+    const numero = nf.numero.trim(); if (!numero || enviando) return;
+    setEnviando(true);
+    try {
+      await act.nfAdd({ empresaId: nf.empresaId || D.parceiros[0]?.id || null, numero, volumes: Math.max(0, numeroOuNulo(nf.volumes) ?? 1), obs: nf.obs.trim(), motoristaId, arquivo });
+      setNf({ ...nf, numero: '', volumes: '1', obs: '' }); setArquivo(null);
+    } catch { /* o aviso de erro já aparece no topo; os dados ficam no formulário para tentar de novo */ }
+    setEnviando(false);
+  };
+  const abrirAnexo = async (n) => {
+    try { const u = await urlAnexo(n.arquivo); if (u) window.open(u, '_blank', 'noopener'); else window.alert('Na demonstração o arquivo não fica guardado.'); }
+    catch (e) { window.alert(e.message || 'Não foi possível abrir o anexo.'); }
   };
   const notasTab = () => (
     <div className="stack">
@@ -149,8 +159,12 @@ export default function PortalMotorista({ motoristaId }) {
           <label className="f">Número da NF<input className="inp" inputMode="numeric" value={nf.numero} onChange={(e) => setNf({ ...nf, numero: e.target.value })} onKeyDown={(e) => e.key === 'Enter' && enviar()} style={{ width: 160 }} /></label>
           <label className="f">Volumes<input className="inp" inputMode="numeric" value={nf.volumes} onChange={(e) => setNf({ ...nf, volumes: e.target.value })} style={{ width: 90 }} /></label>
           <label className="f" style={{ flex: '1 1 180px' }}>Observação (opcional)<input className="inp" value={nf.obs} onChange={(e) => setNf({ ...nf, obs: e.target.value })} /></label>
-          <button className="btn ac" onClick={enviar} disabled={!nf.numero.trim()}><Icon n="upload" size={18} /> Enviar NF</button>
+          <label className="f" style={{ flex: '1 1 220px' }}>Anexar a NF (foto ou PDF)
+            <input className="inp" type="file" accept="image/*,application/pdf" onChange={(e) => setArquivo(e.target.files?.[0] || null)} key={arquivo ? 'com' : 'sem'} />
+          </label>
+          <button className="btn ac" onClick={enviar} disabled={!nf.numero.trim() || enviando}><Icon n="upload" size={18} /> {enviando ? 'Enviando…' : 'Enviar NF'}</button>
         </div>
+        {arquivo && <p className="small muted" style={{ marginTop: 8 }}>Anexo: <b>{arquivo.name}</b> ({Math.max(1, Math.round(arquivo.size / 1024))} KB) · <button className="btn sm" onClick={() => setArquivo(null)}>Remover anexo</button></p>}
       </div>
       <div className="card">
         <div className="row between" style={{ gap: 10, flexWrap: 'wrap', marginBottom: 10 }}>
@@ -161,10 +175,10 @@ export default function PortalMotorista({ motoristaId }) {
           <div className="list">
             {notas.map((n) => (
               <div className="item" key={n.id}>
-                <span><b>NF {n.numero}</b> <span className="muted small">· {nomeP(n.empresaId)} · {n.volumes} volume(s) · {dataBR(n.data).slice(0, 5)}{n.obs ? ` · ${n.obs}` : ''}</span></span>
+                <span><b>NF {n.numero}</b> <span className="muted small">· {nomeP(n.empresaId)} · {n.volumes} volume(s) · {dataBR(n.data).slice(0, 5)}{n.obs ? ` · ${n.obs}` : ''}</span>{n.arquivo && <> <button className="btn sm" onClick={() => abrirAnexo(n)}>📎 Ver anexo</button></>}</span>
                 <span className="row" style={{ gap: 6 }}>
                   {n.status === 'pendente'
-                    ? <><button className="btn sm ac" onClick={() => act.nfStatus(n.id, 'entregue')}><Icon n="check" size={14} /> Entregue</button><button className="btn sm danger" onClick={() => { if (window.confirm(`Apagar a NF ${n.numero}?`)) act.nfDel(n.id); }} aria-label="Apagar NF"><Icon n="x" size={14} /></button></>
+                    ? <><button className="btn sm ac" onClick={() => act.nfStatus(n.id, 'entregue')}><Icon n="check" size={14} /> Entregue</button><button className="btn sm danger" onClick={() => { if (window.confirm(`Apagar a NF ${n.numero}?`)) act.nfDel(n.id, n.arquivo); }} aria-label="Apagar NF"><Icon n="x" size={14} /></button></>
                     : <><span className="up small">✔ Entregue</span><button className="btn sm" onClick={() => act.nfStatus(n.id, 'pendente')}>Desfazer</button></>}
                 </span>
               </div>

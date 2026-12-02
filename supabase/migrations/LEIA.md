@@ -7,3 +7,4 @@ Mudanças futuras: crie `NNN_descricao.sql` aqui e aplique no projeto; mantenha 
 - `010_cobranca_por_tipo.sql`: `empresas.modalidades` e tabela `cobrancas` (parceiro com regras de cobrança diferentes, ex.: TX Log).
 - `011_contagens_modais.sql`: `contagens.modais` (distribuição e baixa por tipo de cobrança do parceiro).
 - `012_portal_motorista_notas.sql`: tabela `notas` (NF do motorista) e funções `motorista_extrato`, `motorista_nf_add/status/del` (sem dados financeiros).
+- `013_anexo_nf.sql`: coluna `notas.arquivo`, bucket privado `notas` com regras por pasta e `motorista_nf_add` com anexo.

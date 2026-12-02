@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { addDias, dataBR, hoje, norm, num, painelEmpresas, quinzena } from '../lib.js';
-import { act, useStore } from '../store.js';
+import { act, urlAnexo, useStore } from '../store.js';
 import { Chips, Icon, OcultarBtn, OcultarTodos } from '../ui.jsx';
 import EstoqueTipos from './EstoqueTipos.jsx';
 import { FECHA, NovaOcorrencia, SITUACAO, nomeMotivo } from './ocorrencias.jsx';
@@ -149,11 +149,11 @@ export default function Pacotes({ ir }) {
         {lista.length === 0 ? <p className="muted">Nenhuma nota enviada ainda. Os motoristas enviam pelo login deles.</p> : (
           <div className="tbl-wrap"><table className="tbl"><thead><tr><th>Dia</th><th>Motorista</th><th>Cliente</th><th>NF</th><th className="r">Volumes</th><th>Situação</th><th /></tr></thead><tbody>
             {lista.map((n) => (
-              <tr key={n.id}><td>{dataBR(n.data).slice(0, 5)}</td><td><b>{nomeM(n.motoristaId)}</b></td><td>{nomeE(n.empresaId)}</td><td>{n.numero}{n.obs ? <span className="muted small"> · {n.obs}</span> : null}</td><td className="r">{num(n.volumes)}</td>
+              <tr key={n.id}><td>{dataBR(n.data).slice(0, 5)}</td><td><b>{nomeM(n.motoristaId)}</b></td><td>{nomeE(n.empresaId)}</td><td>{n.numero}{n.obs ? <span className="muted small"> · {n.obs}</span> : null}{n.arquivo && <> <button className="btn sm" onClick={async () => { try { const u = await urlAnexo(n.arquivo); if (u) window.open(u, '_blank', 'noopener'); else window.alert('Na demonstração o arquivo não fica guardado.'); } catch (e) { window.alert(e.message || 'Não foi possível abrir o anexo.'); } }}>📎 Ver anexo</button></>}</td><td className="r">{num(n.volumes)}</td>
                 <td>{n.status === 'entregue' ? <span className="up">✔ Entregue</span> : <b className="warn">Pendente</b>}</td>
                 <td><div className="row" style={{ gap: 6 }}>
                   <button className="btn sm" onClick={() => act.nfStatus(n.id, n.status === 'entregue' ? 'pendente' : 'entregue')}>{n.status === 'entregue' ? 'Desfazer' : 'Marcar entregue'}</button>
-                  <button className="btn sm danger" onClick={() => { if (window.confirm(`Apagar a NF ${n.numero}?`)) act.nfDel(n.id); }} aria-label="Apagar NF"><Icon n="x" size={14} /></button>
+                  <button className="btn sm danger" onClick={() => { if (window.confirm(`Apagar a NF ${n.numero}?`)) act.nfDel(n.id, n.arquivo); }} aria-label="Apagar NF"><Icon n="x" size={14} /></button>
                 </div></td></tr>
             ))}
           </tbody></table></div>

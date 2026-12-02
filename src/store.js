@@ -197,15 +197,24 @@ export const act = {
     return { ...s, cobrancas: [...s.cobrancas.filter((c) => c !== ex), novo] };
   }),
   /* NF do motorista: na nuvem (login de motorista) vai pela função segura; na demonstração/dono grava direto */
-  nfAdd: async ({ empresaId, numero, volumes = 1, obs = '', data, motoristaId }) => {
+  nfAdd: async ({ empresaId, numero, volumes = 1, obs = '', data, motoristaId, arquivo = null }) => {
     const dia = data || new Date().toISOString().slice(0, 10);
     if (papel === 'motorista') {
-      try { const c = await sb(); falha((await c.rpc('motorista_nf_add', { p_empresa: empresaId || null, p_numero: numero, p_volumes: volumes, p_obs: obs || null, p_data: dia })).error); setSync({ erro: '' }); await recarregarPortal(); }
-      catch (e) { setSync({ erro: e.message || 'Não foi possível enviar a NF.' }); }
+      try {
+        const c = await sb(); let caminho = null;
+        if (arquivo) {
+          const blob = await prepararAnexo(arquivo);
+          const { data: u } = await c.auth.getUser();
+          caminho = `${u.user.id}/${crypto.randomUUID()}.${blob.type === 'application/pdf' ? 'pdf' : 'jpg'}`;
+          falha((await c.storage.from('notas').upload(caminho, blob, { contentType: blob.type, upsert: false })).error);
+        }
+        falha((await c.rpc('motorista_nf_add', { p_empresa: empresaId || null, p_numero: numero, p_volumes: volumes, p_obs: obs || null, p_data: dia, p_arquivo: caminho })).error);
+        setSync({ erro: '' }); await recarregarPortal();
+      } catch (e) { setSync({ erro: e.message || 'Não foi possível enviar a NF.' }); throw e; }
       return;
     }
     const mid = getState().motoristas[0]?.id;
-    act.add('notas', { data: dia, motoristaId: motoristaId || mid, empresaId: empresaId || null, numero, volumes, status: 'pendente', obs, entregueEm: null });
+    act.add('notas', { data: dia, motoristaId: motoristaId || mid, empresaId: empresaId || null, numero, volumes, status: 'pendente', obs, entregueEm: null, arquivo: arquivo ? `demo:${arquivo.name}` : null });
   },
   nfStatus: async (id, status) => {
     if (papel === 'motorista') {
@@ -214,11 +223,12 @@ export const act = {
     }
     act.upd('notas', id, { status, entregueEm: status === 'entregue' ? new Date().toISOString() : null });
   },
-  nfDel: async (id) => {
+  nfDel: async (id, arquivo) => {
     if (papel === 'motorista') {
-      try { const c = await sb(); falha((await c.rpc('motorista_nf_del', { p_id: id })).error); setSync({ erro: '' }); await recarregarPortal(); } catch (e) { setSync({ erro: e.message || 'Não foi possível apagar a NF.' }); }
+      try { const c = await sb(); falha((await c.rpc('motorista_nf_del', { p_id: id })).error); if (arquivo && !arquivo.startsWith('demo:')) await c.storage.from('notas').remove([arquivo]).catch(() => {}); setSync({ erro: '' }); await recarregarPortal(); } catch (e) { setSync({ erro: e.message || 'Não foi possível apagar a NF.' }); }
       return;
     }
+    if (arquivo && !arquivo.startsWith('demo:') && nuvem) { try { const c = await sb(); await c.storage.from('notas').remove([arquivo]); } catch { /* segue */ } }
     act.del('notas', id);
   },
   /* cobrança por tipo (parceiro com regras diferentes): grava nº de notas, pacotes e valor-base de um tipo num dia; tudo zero apaga */
@@ -290,7 +300,7 @@ const RENOMEAR = { lancId: 'lancamento_id' };
 const TAB = {
   empresas: ['id', 'nome', 'tarifa', 'prazoDias', 'modalidades'],
   cobrancas: ['id', 'data', 'empresaId', 'modalidade', 'nfs', 'qtd', 'base', 'obs'],
-  notas: ['id', 'data', 'motoristaId', 'empresaId', 'numero', 'volumes', 'status', 'obs', 'entregueEm'],
+  notas: ['id', 'data', 'motoristaId', 'empresaId', 'numero', 'volumes', 'status', 'obs', 'entregueEm', 'arquivo'],
   entradas: ['id', 'data', 'empresaId', 'qtd', 'obs'],
   motoristas: ['id', 'nome', 'tipo', 'valor', 'ativo', 'porParceiro'],       // userId só pela Edge Function
   romaneios: ['id', 'data', 'empresaId', 'arquivo', 'finalizado'],
@@ -394,6 +404,25 @@ async function carregarTudo() {
   ORDEM.forEach((t, i) => { novo[t] = tabs[i].map((r) => deLinha(t, r)); });
   if (aj.data) novo.ajustes = { ...novo.ajustes, ...ajDeLinha(aj.data) };
   setRemoto(() => novo);
+}
+
+/* Foto da NF: reduz para no máximo 1800 px (JPEG) para enviar rápido no celular; PDF vai como está (até 8 MB). */
+async function prepararAnexo(file) {
+  if (file.type === 'application/pdf') { if (file.size > 8 * 1024 * 1024) throw new Error('O PDF passa de 8 MB. Envie um arquivo menor.'); return file; }
+  if (!file.type.startsWith('image/')) throw new Error('Envie uma foto (JPG, PNG) ou um PDF.');
+  const bmp = await createImageBitmap(file);
+  const k = Math.min(1, 1800 / Math.max(bmp.width, bmp.height));
+  const cv = document.createElement('canvas'); cv.width = Math.round(bmp.width * k); cv.height = Math.round(bmp.height * k);
+  cv.getContext('2d').drawImage(bmp, 0, 0, cv.width, cv.height);
+  const blob = await new Promise((r) => cv.toBlob(r, 'image/jpeg', 0.82));
+  if (!blob) throw new Error('Não consegui preparar a foto. Tente outra.');
+  return blob;
+}
+/* Endereço temporário (1 hora) para abrir o anexo de uma NF. Na demonstração não há arquivo real. */
+export async function urlAnexo(caminho) {
+  if (!caminho || caminho.startsWith('demo:') || !nuvem) return null;
+  const c = await sb(); const { data, error } = await c.storage.from('notas').createSignedUrl(caminho, 3600);
+  if (error) throw new Error(error.message); return data.signedUrl;
 }
 
 /* Portal do motorista (nuvem): extrato dos últimos dois meses, parceiros e NFs, SEM nenhum dado financeiro. */
