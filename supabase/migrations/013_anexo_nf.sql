@@ -4,14 +4,20 @@
 
 alter table public.notas add column if not exists arquivo text;
 
+create or replace function public.eh_motorista() returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (select 1 from public.motoristas where user_id = auth.uid() and ativo)
+$$;
+revoke all on function public.eh_motorista() from public, anon;
+grant execute on function public.eh_motorista() to authenticated;
+
 insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
 values ('notas', 'notas', false, 8388608, array['image/jpeg','image/png','image/webp','application/pdf'])
 on conflict (id) do update set public = false, file_size_limit = 8388608, allowed_mime_types = array['image/jpeg','image/png','image/webp','application/pdf'];
 
 drop policy if exists notas_motorista_envia on storage.objects;
 create policy notas_motorista_envia on storage.objects for insert to authenticated
-  with check (bucket_id = 'notas' and (storage.foldername(name))[1] = (select auth.uid())::text
-              and exists (select 1 from public.motoristas m where m.user_id = (select auth.uid()) and m.ativo));
+  with check (bucket_id = 'notas' and (storage.foldername(name))[1] = (select auth.uid())::text and (select public.eh_motorista()));
 
 drop policy if exists notas_le on storage.objects;
 create policy notas_le on storage.objects for select to authenticated
