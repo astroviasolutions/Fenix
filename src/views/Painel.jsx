@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Chips } from '../ui.jsx';
+import { Chips, Icon } from '../ui.jsx';
 import Dashboard from './Dashboard.jsx';
 import PainelClientes from './PainelClientes.jsx';
 
@@ -10,7 +10,7 @@ export default function Painel({ ir }) {
   const mudar = (v) => { setAba(v); try { localStorage.setItem('fenix_painel_aba', v); } catch { /* sem storage */ } };
   return (
     <div className="stack">
-      <div className="card"><Chips valor={aba} onChange={mudar} opcoes={[['visao', 'Visão geral'], ['clientes', 'Clientes · entrou, falta entregar e onde está']]} /></div>
+      <div className="card row between" style={{ gap: 12, flexWrap: 'wrap' }}><Chips valor={aba} onChange={mudar} opcoes={[['visao', 'Visão geral'], ['clientes', 'Clientes · entrou, falta entregar e onde está']]} /><button className="btn" onClick={() => ir('relatorios')}><Icon n="print" size={18} /> Relatórios (PDF / Excel)</button></div>
       {aba === 'visao' ? <Dashboard /> : <PainelClientes ir={ir} />}
     </div>
   );

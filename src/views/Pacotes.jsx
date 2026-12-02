@@ -140,6 +140,28 @@ export default function Pacotes({ ir }) {
     );
   };
 
+  /* ---- NOTAS FISCAIS enviadas pelos motoristas ---- */
+  const notasFiscais = () => {
+    const lista = (S.notas || []).filter((n) => (!cli || n.empresaId === cli) && (!nb || norm(`${n.numero} ${nomeM(n.motoristaId)} ${nomeE(n.empresaId)} ${n.obs || ''}`).includes(nb))).sort((a, b) => b.data.localeCompare(a.data));
+    return (
+      <div className="card">
+        <div className="row between" style={{ gap: 10, flexWrap: 'wrap', marginBottom: 10 }}><h2 style={{ margin: 0 }}>Notas fiscais dos motoristas ({lista.length})</h2><span className="small muted">{lista.filter((n) => n.status === 'pendente').length} pendente(s)</span></div>
+        {lista.length === 0 ? <p className="muted">Nenhuma nota enviada ainda. Os motoristas enviam pelo login deles.</p> : (
+          <div className="tbl-wrap"><table className="tbl"><thead><tr><th>Dia</th><th>Motorista</th><th>Cliente</th><th>NF</th><th className="r">Volumes</th><th>Situação</th><th /></tr></thead><tbody>
+            {lista.map((n) => (
+              <tr key={n.id}><td>{dataBR(n.data).slice(0, 5)}</td><td><b>{nomeM(n.motoristaId)}</b></td><td>{nomeE(n.empresaId)}</td><td>{n.numero}{n.obs ? <span className="muted small"> · {n.obs}</span> : null}</td><td className="r">{num(n.volumes)}</td>
+                <td>{n.status === 'entregue' ? <span className="up">✔ Entregue</span> : <b className="warn">Pendente</b>}</td>
+                <td><div className="row" style={{ gap: 6 }}>
+                  <button className="btn sm" onClick={() => act.nfStatus(n.id, n.status === 'entregue' ? 'pendente' : 'entregue')}>{n.status === 'entregue' ? 'Desfazer' : 'Marcar entregue'}</button>
+                  <button className="btn sm danger" onClick={() => { if (window.confirm(`Apagar a NF ${n.numero}?`)) act.nfDel(n.id); }} aria-label="Apagar NF"><Icon n="x" size={14} /></button>
+                </div></td></tr>
+            ))}
+          </tbody></table></div>
+        )}
+      </div>
+    );
+  };
+
   /* ---- TRATADOS (histórico) ---- */
   const historico = () => (
     <div className="card">
@@ -158,7 +180,8 @@ export default function Pacotes({ ir }) {
     <div className="stack">
       <div className="card">
         <div className="row between" style={{ gap: 12, flexWrap: 'wrap' }}>
-          <div className="row" style={{ gap: 12, flexWrap: 'wrap' }}><Chips valor={tab} onChange={setTab} opcoes={[['base', 'Na base'], ['rua', 'Com motoristas'], ['tratados', 'Tratados']]} />{tab === 'base' && <OcultarTodos prefixo="base:" rotulo="detalhes" />}</div>
+          <div className="row" style={{ gap: 12, flexWrap: 'wrap' }}><Chips valor={tab} onChange={setTab} opcoes={[['base', 'Na base'], ['rua', 'Com motoristas'], ['tratados', 'Tratados'], ['notas', 'Notas fiscais']]} />{tab === 'base' && <OcultarTodos prefixo="base:" rotulo="detalhes" />}</div>
+          <button className="btn sm" onClick={() => ir('relatorios', { cliente: cli })}><Icon n="print" size={16} /> Relatórios (PDF / Excel)</button>
           <input className="inp" placeholder="Buscar por código, cliente, motorista…" value={busca} onChange={(e) => setBusca(e.target.value)} style={{ width: 280 }} aria-label="Buscar" />
         </div>
         <div style={{ marginTop: 12 }}>
@@ -166,7 +189,7 @@ export default function Pacotes({ ir }) {
           <Chips valor={cli} onChange={setCli} opcoes={[['', 'Todos'], ...S.empresas.map((e) => [e.id, e.nome])]} />
         </div>
       </div>
-      {tab === 'base' ? naBase() : tab === 'rua' ? naRua() : historico()}
+      {tab === 'base' ? naBase() : tab === 'rua' ? naRua() : tab === 'notas' ? notasFiscais() : historico()}
     </div>
   );
 }

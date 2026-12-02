@@ -70,7 +70,7 @@ function NovoVeiculo({ aberto, fechar }) {
   );
 }
 
-export default function Veiculos() {
+export default function Veiculos({ ir }) {
   const S = useStore();
   const h = hoje();
   const [filtro, setFiltro] = useState('ativos');
@@ -100,6 +100,7 @@ export default function Veiculos() {
           <div className="row" style={{ gap: 8 }}>
             <button className="btn ac" disabled={!ativos.length} onClick={() => setCusto({ aberto: true, veiculoId: '' })}><Icon n="plus" size={18} /> Lançar custo</button>
             <button className="btn" onClick={() => setNovo(true)}><Icon n="plus" size={18} /> Novo veículo</button>
+            {ir && <button className="btn" onClick={() => ir('relatorios')}><Icon n="print" size={18} /> Relatório (PDF / Excel)</button>}
           </div>
         </div>
         <p className="small muted" style={{ marginTop: 10 }}>Todo custo lançado aqui aparece sozinho no <b>Caixa</b> como saída e abate da carteira. Desativar um veículo não apaga nada.</p>

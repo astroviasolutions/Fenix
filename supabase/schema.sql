@@ -306,3 +306,5 @@ grant usage on schema public to service_role;
 
 -- Tempo real só onde faz sentido.
 alter publication supabase_realtime add table public.paradas;
+
+-- Portal do motorista (NF e extrato, sem dados financeiros): ver supabase/migrations/012_portal_motorista_notas.sql

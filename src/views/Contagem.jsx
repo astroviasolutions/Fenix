@@ -409,7 +409,7 @@ export default function Contagem({ ir }) {
         <div className="card">
           <div className="row between" style={{ flexWrap: 'wrap', gap: 12 }}>
             <Chips valor={aba} onChange={setAba} opcoes={[['dia', 'Lançar o dia'], ['planilha', 'Planilha da quinzena']]} />
-            <Ferramentas q={q} dia={dia} />
+            <Ferramentas q={q} dia={dia} ir={ir} />
           </div>
         </div>
         {aba === 'dia' ? lancarDia() : planilha()}

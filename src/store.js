@@ -14,7 +14,7 @@ const nuvem = temServidor;
 
 export const vazio = () => ({
   v: 1, demo: false,
-  empresas: [], motoristas: [], romaneios: [], paradas: [], lancamentos: [], acertos: [], veiculos: [], custos_veiculo: [], cobrancas: [],
+  empresas: [], motoristas: [], romaneios: [], paradas: [], lancamentos: [], acertos: [], veiculos: [], custos_veiculo: [], cobrancas: [], notas: [], portal: null,
   entradas: [],       // pacotes que chegaram de cada empresa: { data, empresaId, qtd, obs }
   contagens: [],      // lançamento manual: { data, motoristaId, empresaId, qtd }
   conferencias: [],   // conferência com o parceiro: { ini, empresaId, informado, ajuste }
@@ -196,6 +196,31 @@ export const act = {
     const novo = { id: ex?.id || uid(), data, empresaId, modalidade, nfs: (ex?.nfs || 0) + n(add.nfs), qtd: (ex?.qtd || 0) + n(add.qtd), base: (ex?.base || 0) + n(add.base), obs: ex?.obs || '' };
     return { ...s, cobrancas: [...s.cobrancas.filter((c) => c !== ex), novo] };
   }),
+  /* NF do motorista: na nuvem (login de motorista) vai pela função segura; na demonstração/dono grava direto */
+  nfAdd: async ({ empresaId, numero, volumes = 1, obs = '', data, motoristaId }) => {
+    const dia = data || new Date().toISOString().slice(0, 10);
+    if (papel === 'motorista') {
+      try { const c = await sb(); falha((await c.rpc('motorista_nf_add', { p_empresa: empresaId || null, p_numero: numero, p_volumes: volumes, p_obs: obs || null, p_data: dia })).error); setSync({ erro: '' }); await recarregarPortal(); }
+      catch (e) { setSync({ erro: e.message || 'Não foi possível enviar a NF.' }); }
+      return;
+    }
+    const mid = getState().motoristas[0]?.id;
+    act.add('notas', { data: dia, motoristaId: motoristaId || mid, empresaId: empresaId || null, numero, volumes, status: 'pendente', obs, entregueEm: null });
+  },
+  nfStatus: async (id, status) => {
+    if (papel === 'motorista') {
+      try { const c = await sb(); falha((await c.rpc('motorista_nf_status', { p_id: id, p_status: status })).error); setSync({ erro: '' }); await recarregarPortal(); } catch (e) { setSync({ erro: e.message || 'Não foi possível atualizar a NF.' }); }
+      return;
+    }
+    act.upd('notas', id, { status, entregueEm: status === 'entregue' ? new Date().toISOString() : null });
+  },
+  nfDel: async (id) => {
+    if (papel === 'motorista') {
+      try { const c = await sb(); falha((await c.rpc('motorista_nf_del', { p_id: id })).error); setSync({ erro: '' }); await recarregarPortal(); } catch (e) { setSync({ erro: e.message || 'Não foi possível apagar a NF.' }); }
+      return;
+    }
+    act.del('notas', id);
+  },
   /* cobrança por tipo (parceiro com regras diferentes): grava nº de notas, pacotes e valor-base de um tipo num dia; tudo zero apaga */
   cobrancaSet: (data, empresaId, modalidade, patch) => setState((s) => {
     const ex = s.cobrancas.find((c) => c.data === data && c.empresaId === empresaId && c.modalidade === modalidade);
@@ -265,6 +290,7 @@ const RENOMEAR = { lancId: 'lancamento_id' };
 const TAB = {
   empresas: ['id', 'nome', 'tarifa', 'prazoDias', 'modalidades'],
   cobrancas: ['id', 'data', 'empresaId', 'modalidade', 'nfs', 'qtd', 'base', 'obs'],
+  notas: ['id', 'data', 'motoristaId', 'empresaId', 'numero', 'volumes', 'status', 'obs', 'entregueEm'],
   entradas: ['id', 'data', 'empresaId', 'qtd', 'obs'],
   motoristas: ['id', 'nome', 'tipo', 'valor', 'ativo', 'porParceiro'],       // userId só pela Edge Function
   romaneios: ['id', 'data', 'empresaId', 'arquivo', 'finalizado'],
@@ -370,18 +396,30 @@ async function carregarTudo() {
   setRemoto(() => novo);
 }
 
+/* Portal do motorista (nuvem): extrato dos últimos dois meses, parceiros e NFs, SEM nenhum dado financeiro. */
+async function carregarPortal(c) {
+  const hoje0 = new Date(); const iso = (d) => d.toISOString().slice(0, 10);
+  const ini = new Date(hoje0.getTime() - 62 * 864e5), fim = new Date(hoje0.getTime() + 864e5);
+  const { data, error } = await c.rpc('motorista_extrato', { p_ini: iso(ini), p_fim: iso(fim) });
+  falha(error);
+  if (data?.erro) return null;
+  return { linhas: data.linhas || [], parceiros: data.parceiros || [], notas: data.notas || [] };
+}
+export async function recarregarPortal() { if (!nuvem || papel !== 'motorista') return; const c = await sb(); const portal = await carregarPortal(c); setRemoto((s) => ({ ...s, portal })); }
+
 async function carregarMotorista() {
   const c = await sb();
   const { data, error } = await c.rpc('motorista_meus_dados');
   falha(error);
   if (data?.erro) throw new Error('Seu login ainda não está vinculado a um motorista. Fale com a Fenix.');
   const m = data.motorista;
+  const portal = await carregarPortal(c);
   setRemoto((s) => ({
     ...vazio(),
     motoristas: [{ id: m.id, nome: m.nome, tipo: m.tipo, valor: m.valor, ativo: m.ativo, porParceiro: m.por_parceiro || {} }],
     paradas: (data.paradas || []).map((p) => ({ id: p.id, romaneioId: null, motoristaId: m.id, endereco: p.endereco, bairro: p.bairro, cidade: p.cidade,
       cliente: p.cliente, pacotes: p.pacotes || [], status: p.status, baixaEm: p.baixa_em, gps: null, bipados: p.bipados || {}, bipadoEm: null })),
-    ajustes: s.ajustes,
+    ajustes: s.ajustes, portal,
   }));
   return m.id;
 }

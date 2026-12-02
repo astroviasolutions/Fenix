@@ -12,6 +12,8 @@ const Contagem = lazy(() => import('./views/Contagem.jsx'));
 const Resultado = lazy(() => import('./views/Resultado.jsx'));
 const Entregas = lazy(() => import('./views/Entregas.jsx'));
 const Veiculos = lazy(() => import('./views/Veiculos.jsx'));
+const PortalMotorista = lazy(() => import('./views/PortalMotorista.jsx'));
+const Relatorios = lazy(() => import('./views/Relatorios.jsx'));
 const Pacotes = lazy(() => import('./views/Pacotes.jsx'));
 const Motorista = lazy(() => import('./views/Motorista.jsx'));
 const Comissao = lazy(() => import('./views/Comissao.jsx'));
@@ -25,6 +27,7 @@ const NAV = [
   ['entregas', 'Entregas', 'Onde estão os pacotes: na base, com os motoristas, e o que fazer com cada um', 'box', Pacotes],
   ['comissao', 'Comissão', 'Acerto quinzenal dos motoristas, com vales e descontos', 'percent', Comissao],
   ['resultado', 'Resultado', 'Entradas, saídas e sobra de cada quinzena', 'chart', Resultado],
+  ['relatorios', 'Relatórios', 'PDF e Excel: extrato do motorista, entregas por cliente, base, fechamento, custos e notas', 'print', Relatorios],
   ['caixa', 'Caixa', 'Entradas, saídas e previsão', 'wallet', Caixa],
   ['veiculos', 'Veículos', 'Custos por placa: abastecimento, pneu, manutenção. Saem do Caixa sozinhos', 'truck', Veiculos],
   ['ajustes', 'Ajustes', 'Motoristas, parceiros, fixas e impostos', 'sliders', Ajustes],
@@ -113,7 +116,7 @@ export default function App() {
           <div className="row">{Toggle}<button className="btn icon" onClick={saiu} aria-label="Sair"><Icon n="logout" size={20} /></button></div>
         </div>
  {Aviso}
-        <Suspense fallback={Carregando}><Motorista modo="motorista" motoristaId={sessao.motoristaId} /></Suspense>
+        <Suspense fallback={Carregando}><PortalMotorista motoristaId={sessao.motoristaId} /></Suspense>
       </main>
     );
   }

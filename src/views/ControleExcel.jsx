@@ -272,7 +272,7 @@ function LimparPeriodo({ aberto, fechar }) {
   );
 }
 
-export function Ferramentas({ q, dia }) {
+export function Ferramentas({ q, dia, ir }) {
   const [colar, setColar] = useState(false);
   const [imp, setImp] = useState(false);
   const [limp, setLimp] = useState(false);
@@ -283,6 +283,7 @@ export function Ferramentas({ q, dia }) {
         <button className="btn sm" onClick={() => setColar(true)}><Icon n="upload" size={16} /> Colar do Excel</button>
         <button className="btn sm" onClick={() => setImp(true)}><Icon n="upload" size={16} /> Importar planilha</button>
         <button className="btn sm" onClick={() => exportarControle(S, q.ini)}><Icon n="print" size={16} /> Exportar para Excel</button>
+        {ir && <button className="btn sm" onClick={() => ir('relatorios')}><Icon n="print" size={16} /> Relatórios (PDF / Excel)</button>}
         <button className="btn sm danger" onClick={() => setLimp(true)}><Icon n="x" size={16} /> Limpar período</button>
       </div>
       <Colar aberto={colar} fechar={() => setColar(false)} dia={dia} />
