@@ -419,3 +419,11 @@ export function vinculos(S, tipo, id) {
   }
   return l;
 }
+
+
+/* Notas fiscais enviadas por um motorista no período, para conferir com o que a Contagem diz que ele entregou. */
+export function notasMotorista(S, motoristaId, ini, fim) {
+  const ns = (S.notas || []).filter((n) => n.motoristaId === motoristaId && n.data >= ini && n.data <= fim);
+  const entregues = ns.filter((n) => n.status === 'entregue');
+  return { lista: ns, n: ns.length, volumes: ns.reduce((t, x) => t + (x.volumes || 0), 0), volumesEntregues: entregues.reduce((t, x) => t + (x.volumes || 0), 0), pendentes: ns.filter((n) => n.status === 'pendente').length, comAnexo: ns.filter((n) => n.arquivo).length };
+}

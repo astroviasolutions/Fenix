@@ -425,9 +425,9 @@ async function prepararAnexo(file) {
   return blob;
 }
 /* Endereço temporário (1 hora) para abrir o anexo de uma NF. Na demonstração não há arquivo real. */
-export async function urlAnexo(caminho) {
+export async function urlAnexo(caminho, baixarComo) {
   if (!caminho || caminho.startsWith('demo:') || !nuvem) return null;
-  const c = await sb(); const { data, error } = await c.storage.from('notas').createSignedUrl(caminho, 3600);
+  const c = await sb(); const { data, error } = await c.storage.from('notas').createSignedUrl(caminho, 3600, baixarComo ? { download: baixarComo } : undefined);
   if (error) throw new Error(error.message); return data.signedUrl;
 }
 

@@ -19,10 +19,10 @@ export function lembretes(S, h, visto) {
   const l = [];
   const notas = S.notas || [];
   const novas = notas.filter((n) => n.criadoEm && n.criadoEm > visto);
-  if (novas.length) l.push({ id: 'nf-novas', nivel: 'alto', titulo: `${novas.length} nota(s) fiscal(is) nova(s) dos motoristas`, detalhe: [...new Set(novas.map((n) => S.motoristas.find((m) => m.id === n.motoristaId)?.nome).filter(Boolean))].join(', '), aba: 'entregas', nav: { aba: 'notas' }, rotulo: 'Ver as notas' });
+  if (novas.length) l.push({ id: 'nf-novas', nivel: 'alto', titulo: `${novas.length} nota(s) fiscal(is) nova(s) dos motoristas`, detalhe: [...new Set(novas.map((n) => S.motoristas.find((m) => m.id === n.motoristaId)?.nome).filter(Boolean))].join(', '), aba: 'motoristas', nav: { aba: 'notas' }, rotulo: 'Ver as notas' });
   const limite = addDias(h, -DIAS_NF_PENDENTE);
   const velhas = notas.filter((n) => n.status === 'pendente' && n.data <= limite);
-  if (velhas.length) l.push({ id: 'nf-pendentes', nivel: 'medio', titulo: `${velhas.length} nota(s) fiscal(is) pendente(s) há mais de ${DIAS_NF_PENDENTE} dias`, detalhe: `a mais antiga é de ${dataBR(velhas.map((n) => n.data).sort()[0])}`, aba: 'entregas', nav: { aba: 'notas' }, rotulo: 'Cobrar / conferir' });
+  if (velhas.length) l.push({ id: 'nf-pendentes', nivel: 'medio', titulo: `${velhas.length} nota(s) fiscal(is) pendente(s) há mais de ${DIAS_NF_PENDENTE} dias`, detalhe: `a mais antiga é de ${dataBR(velhas.map((n) => n.data).sort()[0])}`, aba: 'motoristas', nav: { aba: 'notas' }, rotulo: 'Cobrar / conferir' });
   const pe = painelEmpresas(S, quinzena(h), h);
   const semMotivo = pe.reduce((t, c) => t + c.semMotivoBase, 0);
   if (semMotivo) l.push({ id: 'sem-motivo', nivel: 'medio', titulo: `${semMotivo} pacote(s) voltaram da rua sem motivo registrado`, detalhe: pe.filter((c) => c.semMotivoBase).map((c) => c.empresa.nome).join(', '), aba: 'entregas', nav: { aba: 'base' }, rotulo: 'Registrar motivo' });

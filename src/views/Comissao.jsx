@@ -1,8 +1,9 @@
 import { useMemo, useState } from 'react';
-import { acertoQuinzena, addDias, brl, centavos, dataBR, hoje, metricas, num, quinzena, quinzenaAnterior, quinzenaSeguinte } from '../lib.js';
+import { acertoQuinzena, addDias, brl, centavos, dataBR, hoje, metricas, notasMotorista, num, quinzena, quinzenaAnterior, quinzenaSeguinte } from '../lib.js';
 import { gerarPdf } from '../pdf.js';
 import { act, useStore } from '../store.js';
 import { Icon, Money, OcultarBtn, Vazio } from '../ui.jsx';
+import { abrirAnexo } from './Motoristas.jsx';
 
 function Desconto({ onAdd }) {
   const [d, setD] = useState('');
@@ -79,11 +80,11 @@ export default function Comissao() {
         {!acertos.length ? <p className="muted">Nenhum acerto nesta quinzena.</p> : (
           <div className="list">
             {acertos.map((a) => {
-              const m = a.motorista, ab = aberto === m.id;
+              const m = a.motorista, ab = aberto === m.id, nf = notasMotorista(S, m.id, q.ini, q.fim), difNf = nf.volumesEntregues - a.pacotes;
               return (
                 <div key={m.id}>
                   <button className="item" style={{ width: '100%', background: 'none', border: 0, cursor: 'pointer', textAlign: 'left' }} onClick={() => setAberto(ab ? '' : m.id)} aria-expanded={ab}>
-                    <span><b>{m.nome}</b><br /><span className="muted small">{m.tipo === 'fixo' ? 'Salário fixo (metade)' : `${num(a.pacotes)} pacote(s)`}</span></span>
+                    <span><b>{m.nome}</b><br /><span className="muted small">{m.tipo === 'fixo' ? 'Salário fixo (metade)' : `${num(a.pacotes)} pacote(s)`}{nf.n > 0 ? ` · ${nf.n} NF(s)` : ''}{nf.n > 0 && m.tipo !== 'fixo' && difNf !== 0 ? ' · ⚠ NF ≠ Contagem' : ''}</span></span>
                     <span className="row"><b>{brl(a.liquido)}</b><span className={`tag ${a.aprovado ? 'ok' : 'warn'}`}>{a.aprovado ? 'Aprovado' : 'Aberto'}</span><Icon n="down" size={18} /></span>
                   </button>
                   {ab && (
@@ -92,6 +93,28 @@ export default function Comissao() {
                         <div className="item"><span>Bruto</span><b>{brl(a.bruto)}</b></div>
                         {a.descontos.map((d) => (<div className="item" key={d.id}><span>Desconto · {d.desc}</span><span className="row"><b>− {brl(d.valor)}</b>{!a.aprovado && <button className="btn sm danger" onClick={() => act.descontoDel(a.reg.id, d.id)} aria-label="Remover desconto"><Icon n="x" size={14} /></button>}</span></div>))}
                         <div className="item"><span>Líquido</span><b>{brl(a.liquido)}</b></div>
+                      </div>
+                      <div className="card" style={{ marginTop: 12, padding: 12 }}>
+                        <b className="small">Conferência com as notas fiscais enviadas</b>
+                        {nf.n === 0 ? <p className="small muted" style={{ marginTop: 6 }}>{m.nome} não enviou nenhuma NF nesta quinzena.</p> : (
+                          <>
+                            <div className="list small" style={{ marginTop: 6 }}>
+                              <div className="item"><span>Notas enviadas · volumes</span><b>{nf.n} · {num(nf.volumes)}</b></div>
+                              <div className="item"><span>Volumes das notas já entregues</span><b>{num(nf.volumesEntregues)}</b></div>
+                              <div className="item"><span>Pacotes entregues na Contagem (base do pagamento)</span><b>{num(a.pacotes)}</b></div>
+                              <div className="item"><span>Diferença</span><b className={difNf ? 'warn' : 'up'}>{difNf === 0 ? '✔ bate' : `${difNf > 0 ? '+' : ''}${num(difNf)} (confira antes de aprovar)`}</b></div>
+                            </div>
+                            <details style={{ marginTop: 8 }}>
+                              <summary className="small" style={{ cursor: 'pointer' }}>Ver as {nf.n} nota(s)</summary>
+                              <div className="list small" style={{ marginTop: 6 }}>
+                                {nf.lista.map((n) => (
+                                  <div className="item" key={n.id}><span>{dataBR(n.data).slice(0, 5)} · <b>NF {n.numero}</b> · {num(n.volumes)} vol. · {n.status === 'entregue' ? 'entregue' : 'pendente'}</span>
+                                    {n.arquivo && <span className="row" style={{ gap: 6 }}><button className="btn sm" onClick={() => abrirAnexo(n, false, m.nome)}>📎 Ver</button><button className="btn sm" onClick={() => abrirAnexo(n, true, m.nome)}>⬇ Baixar</button></span>}</div>
+                                ))}
+                              </div>
+                            </details>
+                          </>
+                        )}
                       </div>
                       {a.aprovado
                         ? <div className="row" style={{ marginTop: 12 }}><button className="btn sm" onClick={() => act.desaprovar(a.reg.id)}>Desfazer aprovação</button></div>

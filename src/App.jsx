@@ -16,6 +16,7 @@ const Entregas = lazy(() => import('./views/Entregas.jsx'));
 const Veiculos = lazy(() => import('./views/Veiculos.jsx'));
 const PortalMotorista = lazy(() => import('./views/PortalMotorista.jsx'));
 const Relatorios = lazy(() => import('./views/Relatorios.jsx'));
+const Motoristas = lazy(() => import('./views/Motoristas.jsx'));
 const Pacotes = lazy(() => import('./views/Pacotes.jsx'));
 const Motorista = lazy(() => import('./views/Motorista.jsx'));
 const Comissao = lazy(() => import('./views/Comissao.jsx'));
@@ -27,6 +28,7 @@ const NAV = [
   ['painel', 'Painel', 'Visão geral em gráficos: evolução, quem mais entregou e faturou, clientes e motoristas', 'home', Painel],
   ['contagem', 'Contagem', 'Onde tudo é lançado: pacotes que saíram, entregues e o que ficou em base', 'grid', Contagem],
   ['entregas', 'Entregas', 'Onde estão os pacotes: na base, com os motoristas, e o que fazer com cada um', 'box', Pacotes],
+  ['motoristas', 'Motoristas', 'Notas fiscais enviadas, anexos, extrato e conferência de cada motorista', 'truck', Motoristas],
   ['comissao', 'Comissão', 'Acerto quinzenal dos motoristas, com vales e descontos', 'percent', Comissao],
   ['resultado', 'Resultado', 'Entradas, saídas e sobra de cada quinzena', 'chart', Resultado],
   ['relatorios', 'Relatórios', 'PDF e Excel: extrato do motorista, entregas por cliente, base, fechamento, custos e notas', 'print', Relatorios],
@@ -136,7 +138,7 @@ export default function App() {
 
   const usaCargas = !!S.ajustes.usaCargas;
   const lem = lembretes(S, hoje(), visto);
-  const contagem = { painel: lem.length, entregas: lem.filter((x) => x.aba === 'entregas').length, comissao: lem.filter((x) => x.aba === 'comissao').length };
+  const contagem = { painel: lem.length, entregas: lem.filter((x) => x.aba === 'entregas').length, motoristas: lem.filter((x) => x.aba === 'motoristas').length, comissao: lem.filter((x) => x.aba === 'comissao').length };
   const menu = NAV.filter((n) => usaCargas || !OPCIONAIS.has(n[0]));
   const [, titulo, sub, , Tela] = menu.find((n) => n[0] === aba) || menu[0];
   return (
