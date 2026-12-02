@@ -83,6 +83,7 @@ export default function Ajustes() {
                   <p className="small muted">Em branco = vale o valor por pacote do motorista. Ex.: cartão a R$ 1,20 mesmo para quem ganha R$ 1,80.</p>
                 </details>
               )}
+              <label className="row" style={{ gap: 8, flex: '1 1 100%' }}><input type="checkbox" checked={!!x.mostrarAcerto} onChange={(ev) => act.upd('motoristas', x.id, { mostrarAcerto: ev.target.checked })} style={{ width: 18, height: 18, accentColor: 'var(--ac)' }} /><span className="small"><b>Mostrar o acerto (valor a receber) no login dele</b> <span className="muted">· ele vê só o dele: pacotes, bruto, descontos e líquido</span></span></label>
               {temServidor && <LoginMotorista m={x} />}
               <button className="btn sm danger" onClick={() => setExcl({ tipo: 'motorista', id: x.id })} aria-label={`Remover ${x.nome}`}><Icon n="x" size={14} /></button>
             </div>

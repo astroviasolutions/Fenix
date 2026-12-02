@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { addDias, dataBR, hoje, num, PERIODOS, periodo } from '../lib.js';
+import { acertoQuinzena, addDias, brl, dataBR, hoje, num, PERIODOS, periodo, quinzena, quinzenaAnterior, quinzenaSeguinte, valorPacote } from '../lib.js';
 import { gerarPdf } from '../pdf.js';
 import { numeroOuNulo } from '../controle.js';
 import { act, urlAnexo, useStore } from '../store.js';
@@ -36,6 +36,58 @@ export default function PortalMotorista({ motoristaId }) {
   const nomeP = (id) => D.parceiros.find((p) => p.id === id)?.nome || '—';
   const tipoNome = (empId, tid) => D.parceiros.find((p) => p.id === empId)?.tipos.find((t) => t.id === tid)?.nome || 'Tipo';
   const faltou = (l) => Math.max(0, (l.saiu || 0) - (l.qtd || 0));
+
+  /* ---------- meu acerto (só se o dono liberou; mostra apenas o acerto DESTE motorista) ---------- */
+  const [qz, setQz] = useState(() => quinzena(h));
+  const meu = S.motoristas.find((m) => m.id === motoristaId);
+  const permitido = S.portal ? !!S.portal.acerto : !!meu?.mostrarAcerto;
+  const ac = useMemo(() => {
+    if (!permitido) return null;
+    const a = S.portal?.acerto;
+    const m = a ? { id: motoristaId, nome, tipo: a.motorista.tipo, valor: a.motorista.valor || 0, porParceiro: a.motorista.por_parceiro || {}, ativo: true } : { ...meu, porParceiro: meu?.porParceiro || {} };
+    const acertos = a ? a.acertos.map((x) => ({ id: `a${x.ini}`, motoristaId, ini: x.ini, fim: x.fim, descontos: x.descontos || [], aprovadoEm: x.aprovado_em, lancId: null })) : S.acertos.filter((x) => x.motoristaId === motoristaId);
+    /* estado mínimo só com o que é do motorista: sem tarifa de parceiro, receita ou dados da empresa */
+    const Sm = { empresas: D.parceiros.map((p) => ({ id: p.id, nome: p.nome })), motoristas: [m], romaneios: [], paradas: [], conferencias: [], entradas: [], cobrancas: [], lancamentos: [], custos_veiculo: [], veiculos: [], notas: [], acertos,
+      contagens: D.linhas.map((l) => ({ data: l.data, motoristaId, empresaId: l.empresaId, qtd: l.qtd, saiu: l.saiu })), ajustes: { valorPadrao: a ? a.valor_padrao || 0 : S.ajustes.valorPadrao || 0 } };
+    return { Sm, m };
+  }, [permitido, S, D, motoristaId, nome, meu]);
+  const acQ = ac ? acertoQuinzena(ac.Sm, ac.m, qz) : null;
+  const porParc = ac ? D.parceiros.map((p) => { const n = D.linhas.filter((l) => l.empresaId === p.id && l.data >= qz.ini && l.data <= qz.fim).reduce((t, l) => t + (l.qtd || 0), 0); const v = valorPacote(ac.Sm, ac.m, p.id); return { p, n, v, sub: n * v }; }).filter((x) => x.n > 0) : [];
+  const pdfAcerto = () => gerarPdf({
+    titulo: `Meu acerto · ${nome}`, subtitulo: `${dataBR(qz.ini)} a ${dataBR(qz.fim)} · ${acQ.aprovado ? 'aprovado' : 'em aberto'}`, arquivo: `acerto-${nome.replace(/\s+/g, '-').toLowerCase()}-${qz.ini}.pdf`,
+    resumo: [['Pacotes entregues', num(acQ.pacotes)], ['Bruto', brl(acQ.bruto)], ['Descontos', brl(acQ.totalDesc)], ['A receber (líquido)', brl(acQ.liquido)]],
+    colunas: ['Parceiro', 'Pacotes', 'Valor por pacote', 'Subtotal'], linhas: [...porParc.map((x) => [x.p.nome, num(x.n), brl(x.v), brl(x.sub)]), ...acQ.descontos.map((d) => [`Desconto · ${d.desc}`, '', '', `- ${brl(d.valor)}`])],
+  });
+  const acertoTab = () => (
+    <div className="stack">
+      <div className="card">
+        <div className="row" style={{ gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+          <button className="btn icon" onClick={() => setQz(quinzenaAnterior(qz))} aria-label="Quinzena anterior"><Icon n="left" /></button>
+          <b style={{ font: 'italic 800 22px var(--f1)' }}>{dataBR(qz.ini)} a {dataBR(qz.fim)}</b>
+          <button className="btn icon" onClick={() => setQz(quinzenaSeguinte(qz))} aria-label="Próxima quinzena"><Icon n="right" /></button>
+          <span className={`tag ${acQ.aprovado ? 'ok' : 'warn'}`}>{acQ.aprovado ? 'Aprovado' : 'Em aberto'}</span>
+        </div>
+        <div className="row" style={{ gap: 30, flexWrap: 'wrap', marginTop: 14 }}>
+          <span><span className="small muted">Pacotes entregues</span><br /><b style={grande}>{num(acQ.pacotes)}</b></span>
+          <span><span className="small muted">Bruto</span><br /><b style={grande}>{brl(acQ.bruto)}</b></span>
+          <span><span className="small muted">Descontos</span><br /><b className={acQ.totalDesc ? 'warn' : ''} style={grande}>{brl(acQ.totalDesc)}</b></span>
+          <span><span className="small muted">A receber</span><br /><b className="up" style={grande}>{brl(acQ.liquido)}</b></span>
+        </div>
+        <div style={{ marginTop: 12 }}><button className="btn ac" onClick={pdfAcerto}><Icon n="print" size={18} /> Baixar meu acerto (PDF)</button></div>
+      </div>
+      {ac.m.tipo === 'fixo' ? <div className="card"><p className="small muted">Seu pagamento é um valor fixo mensal; nesta quinzena entra a metade.</p></div> : (
+        <div className="card">
+          <h2>Como chegou nesse valor</h2>
+          {porParc.length === 0 ? <p className="muted">Nenhum pacote entregue nesta quinzena.</p> : (
+            <div className="tbl-wrap"><table className="tbl"><thead><tr><th>Parceiro</th><th className="r">Pacotes</th><th className="r">Valor por pacote</th><th className="r">Subtotal</th></tr></thead><tbody>
+              {porParc.map((x) => <tr key={x.p.id}><td><b>{x.p.nome}</b></td><td className="r">{num(x.n)}</td><td className="r">{brl(x.v)}</td><td className="r">{brl(x.sub)}</td></tr>)}
+            </tbody></table></div>
+          )}
+          {acQ.descontos.length > 0 && <div className="list" style={{ marginTop: 10 }}>{acQ.descontos.map((d) => <div className="item" key={d.id}><span>Desconto · {d.desc}</span><b>− {brl(d.valor)}</b></div>)}</div>}
+        </div>
+      )}
+    </div>
+  );
 
   /* ---------- entregas do dia, por parceiro ---------- */
   const doDia = D.linhas.filter((l) => l.data === dia);
@@ -193,10 +245,10 @@ export default function PortalMotorista({ motoristaId }) {
     <div className="stack">
       <div className="card">
         <h2 style={{ marginBottom: 4 }}>Olá, {nome}</h2>
-        <p className="small muted" style={{ marginBottom: 10 }}>Aqui você vê só o que é seu: cargas, entregas, o que falta e suas notas fiscais.</p>
-        <Chips valor={aba} onChange={setAba} opcoes={[['hoje', 'Entregas'], ['extrato', 'Extrato das cargas'], ['notas', 'Notas fiscais', pendentes || undefined]]} />
+        <p className="small muted" style={{ marginBottom: 10 }}>Aqui você vê só o que é seu: cargas, entregas, o que falta, suas notas fiscais{permitido ? ' e o seu acerto' : ''}.</p>
+        <Chips valor={aba} onChange={setAba} opcoes={[['hoje', 'Entregas'], ['extrato', 'Extrato das cargas'], ['notas', 'Notas fiscais', pendentes || undefined], ...(permitido ? [['acerto', 'Meu acerto']] : [])]} />
       </div>
-      {aba === 'hoje' ? hojeTab() : aba === 'extrato' ? extratoTab() : notasTab()}
+      {aba === 'hoje' ? hojeTab() : aba === 'extrato' ? extratoTab() : aba === 'acerto' && acQ ? acertoTab() : notasTab()}
     </div>
   );
 }

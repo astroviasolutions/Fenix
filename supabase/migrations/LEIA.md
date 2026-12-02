@@ -9,3 +9,4 @@ Mudanças futuras: crie `NNN_descricao.sql` aqui e aplique no projeto; mantenha 
 - `012_portal_motorista_notas.sql`: tabela `notas` (NF do motorista) e funções `motorista_extrato`, `motorista_nf_add/status/del` (sem dados financeiros).
 - `013_anexo_nf.sql`: coluna `notas.arquivo`, bucket privado `notas` com regras por pasta e `motorista_nf_add` com anexo.
 - `014_corrige_politica_anexo.sql`: função `eh_motorista()` e regra de envio do anexo (corrige erro de RLS no upload).
+- `015_acerto_no_portal.sql`: `motoristas.mostrar_acerto` e `motorista_meu_acerto` (o motorista vê só o próprio acerto, se liberado); os dados básicos do motorista deixam de trazer o valor por pacote.

@@ -308,7 +308,7 @@ const TAB = {
   cobrancas: ['id', 'data', 'empresaId', 'modalidade', 'nfs', 'qtd', 'base', 'obs'],
   notas: ['id', 'data', 'motoristaId', 'empresaId', 'numero', 'volumes', 'status', 'obs', 'entregueEm', 'arquivo', 'criadoEm'],
   entradas: ['id', 'data', 'empresaId', 'qtd', 'obs'],
-  motoristas: ['id', 'nome', 'tipo', 'valor', 'ativo', 'porParceiro'],       // userId só pela Edge Function
+  motoristas: ['id', 'nome', 'tipo', 'valor', 'ativo', 'porParceiro', 'mostrarAcerto'],       // userId só pela Edge Function
   romaneios: ['id', 'data', 'empresaId', 'arquivo', 'finalizado'],
   paradas: ['id', 'romaneioId', 'motoristaId', 'endereco', 'bairro', 'cidade', 'cliente', 'pacotes', 'status', 'baixaEm', 'gps', 'bipados', 'bipadoEm'],
   lancamentos: ['id', 'data', 'tipo', 'categoria', 'descricao', 'valor', 'pago', 'venc', 'origem'],
@@ -438,7 +438,10 @@ async function carregarPortal(c) {
   const { data, error } = await c.rpc('motorista_extrato', { p_ini: iso(ini), p_fim: iso(fim) });
   falha(error);
   if (data?.erro) return null;
-  return { linhas: data.linhas || [], parceiros: data.parceiros || [], notas: data.notas || [] };
+  /* o acerto (valor a receber) só vem se o dono liberou para este motorista */
+  let acerto = null;
+  try { const r = await c.rpc('motorista_meu_acerto', { p_ini: iso(new Date(hoje0.getTime() - 40 * 864e5)), p_fim: iso(fim) }); if (!r.error && r.data?.mostrar) acerto = r.data; } catch { /* sem acerto */ }
+  return { linhas: data.linhas || [], parceiros: data.parceiros || [], notas: data.notas || [], acerto };
 }
 export async function recarregarPortal() { if (!nuvem || papel !== 'motorista') return; const c = await sb(); const portal = await carregarPortal(c); setRemoto((s) => ({ ...s, portal })); }
 
@@ -451,7 +454,7 @@ async function carregarMotorista() {
   const portal = await carregarPortal(c);
   setRemoto((s) => ({
     ...vazio(),
-    motoristas: [{ id: m.id, nome: m.nome, tipo: m.tipo, valor: m.valor, ativo: m.ativo, porParceiro: m.por_parceiro || {} }],
+    motoristas: [{ id: m.id, nome: m.nome, tipo: m.tipo, valor: m.valor || 0, ativo: m.ativo, porParceiro: {}, mostrarAcerto: !!m.mostrar_acerto }],
     paradas: (data.paradas || []).map((p) => ({ id: p.id, romaneioId: null, motoristaId: m.id, endereco: p.endereco, bairro: p.bairro, cidade: p.cidade,
       cliente: p.cliente, pacotes: p.pacotes || [], status: p.status, baixaEm: p.baixa_em, gps: null, bipados: p.bipados || {}, bipadoEm: null })),
     ajustes: s.ajustes, portal,

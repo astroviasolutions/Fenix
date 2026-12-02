@@ -46,7 +46,7 @@ export function gerarDemo() {
     { id: 'e1', nome: 'Plataforma A', tarifa: 600, prazoDias: 1 },
     { id: 'e2', nome: 'Plataforma B', tarifa: 640, prazoDias: 2 },
   ];
-  s.motoristas = Array.from({ length: 6 }, (_, i) => ({ id: `m${i + 1}`, nome: `Motorista ${String(i + 1).padStart(2, '0')}`, tipo: 'pacote', valor: [250, 250, 260, 270, 250, 260][i], ativo: true }));
+  s.motoristas = Array.from({ length: 6 }, (_, i) => ({ id: `m${i + 1}`, nome: `Motorista ${String(i + 1).padStart(2, '0')}`, tipo: 'pacote', valor: [250, 250, 260, 270, 250, 260][i], ativo: true, mostrarAcerto: i === 0 }));   // na demonstração o Motorista 01 já vê o próprio acerto
   s.motoristas.push({ id: 'm7', nome: 'Motorista 07 (fixo)', tipo: 'fixo', valor: 120000, ativo: true });
   s.ajustes = { saldoInicial: 300000, valorPadrao: 250, meta: 900, categorias: [], impostoPct: 0.12, fixas: [{ id: 'f1', nome: 'Aluguel (fictício)', valor: 250000 }, { id: 'f2', nome: 'Parcela de veículo (fictícia)', valor: 90000 }] };
 

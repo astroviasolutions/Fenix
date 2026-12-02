@@ -47,7 +47,8 @@ create table if not exists public.motoristas (
   valor integer not null default 0 check (valor >= 0),            -- centavos por pacote, ou salário mensal se fixo
   ativo boolean not null default true,
   por_parceiro jsonb not null default '{}',                         -- { empresa_id: centavos } valor específico por parceiro (ex.: cartão)
-  user_id uuid unique references auth.users(id) on delete set null -- login do motorista (opcional)
+  user_id uuid unique references auth.users(id) on delete set null, -- login do motorista (opcional)
+  mostrar_acerto boolean not null default false                       -- o motorista vê o próprio acerto no login dele
 );
 
 create table if not exists public.romaneios (
