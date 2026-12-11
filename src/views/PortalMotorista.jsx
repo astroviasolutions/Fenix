@@ -13,12 +13,14 @@ function useDados(S, motoristaId) {
     if (S.portal) {
       return {
         linhas: S.portal.linhas.map((l) => ({ data: l.data, empresaId: l.empresa_id, saiu: l.saiu, qtd: l.qtd, modais: l.modais })),
+        relatos: (S.portal.relatos || []).map((l) => ({ data: l.data, empresaId: l.empresa_id, saiu: l.saiu, qtd: l.qtd, modais: l.modais })),
         parceiros: S.portal.parceiros.map((p) => ({ id: p.id, nome: p.nome, tipos: p.tipos || [] })),
         notas: S.portal.notas.map((n) => ({ id: n.id, data: n.data, empresaId: n.empresa_id, numero: n.numero, volumes: n.volumes, status: n.status, obs: n.obs, arquivo: n.arquivo })),
       };
     }
     return {
       linhas: S.contagens.filter((c) => c.motoristaId === motoristaId).map((c) => ({ data: c.data, empresaId: c.empresaId, saiu: c.saiu, qtd: c.qtd, modais: c.modais })),
+      relatos: (S.relatos || []).filter((r) => r.motoristaId === motoristaId).map((r) => ({ data: r.data, empresaId: r.empresaId, saiu: r.saiu, qtd: r.qtd, modais: r.modais })),
       parceiros: S.empresas.map((e) => ({ id: e.id, nome: e.nome, tipos: (e.modalidades || []).map((m) => ({ id: m.id, nome: m.nome })) })),
       notas: (S.notas || []).filter((n) => n.motoristaId === motoristaId),
     };
@@ -104,6 +106,74 @@ export default function PortalMotorista({ motoristaId }) {
       </div>
     </div>
   );
+
+  /* ---------- confronto: eu lanço os meus números, o sistema mostra os da Fenix ao lado ---------- */
+  const [diaC, setDiaC] = useState(h);
+  const relatoDe = (empId) => D.relatos.find((r) => r.data === diaC && r.empresaId === empId);
+  const fenixDe = (empId) => D.linhas.find((l) => l.data === diaC && l.empresaId === empId);
+  const salvarRelato = (p, patch, tid) => {
+    const meu = relatoDe(p.id) || {};
+    let saiu = meu.saiu ?? null, qtd = meu.qtd ?? null, modais = meu.modais ? { ...meu.modais } : null;
+    if (tid) {
+      modais = { ...(modais || {}) }; const cur = { saiu: 0, qtd: 0, ...(modais[tid] || {}), ...patch };
+      if (!cur.saiu && !cur.qtd) delete modais[tid]; else modais[tid] = cur;
+      saiu = Object.values(modais).reduce((t, v) => t + (v.saiu || 0), 0) || null; qtd = Object.values(modais).reduce((t, v) => t + (v.qtd || 0), 0) || null;
+    } else { if ('saiu' in patch) saiu = patch.saiu; if ('qtd' in patch) qtd = patch.qtd; }
+    act.relatoSet({ data: diaC, empresaId: p.id, saiu, qtd, modais, motoristaId });
+  };
+  const campo = (valor, onSave, rotulo) => (
+    <input className="cel" inputMode="numeric" key={String(valor ?? '')} defaultValue={valor ?? ''} aria-label={rotulo} onFocus={(e) => e.target.select()}
+      onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
+      onBlur={(e) => { const t = e.target.value.trim(); const n = t === '' ? null : numeroOuNulo(t); if (n !== null && n < 0) { e.target.value = valor ?? ''; return; } if (n !== (valor ?? null) && !(t !== '' && n === null)) onSave(n); else e.target.value = valor ?? ''; }} />
+  );
+  const veredito = (meuS, meuQ, fS, fQ, temMeu, temFenix) => {
+    if (!temMeu && !temFenix) return null;
+    if (!temMeu) return <span className="muted small">você ainda não lançou</span>;
+    if (!temFenix) return <span className="muted small">a Fenix ainda não lançou</span>;
+    const dS = meuS != null && fS != null ? meuS - fS : 0, dQ = meuQ != null && fQ != null ? meuQ - fQ : 0;   // só compara o que os dois lançaram
+    return dS === 0 && dQ === 0 ? <b className="up small">✔ bate</b> : <b className="warn small">diferença: {[dS !== 0 && `saiu ${dS > 0 ? '+' : ''}${dS}`, dQ !== 0 && `entregues ${dQ > 0 ? '+' : ''}${dQ}`].filter(Boolean).join(' · ')}</b>;
+  };
+  const confrontoTab = () => {
+    const linhasP = D.parceiros.map((p) => ({ p, meu: relatoDe(p.id), fx: fenixDe(p.id) }));
+    const bate = linhasP.filter(({ meu, fx }) => meu && fx && (meu.saiu || 0) === (fx.saiu || 0) && (meu.qtd || 0) === (fx.qtd || 0)).length;
+    const difere = linhasP.filter(({ meu, fx }) => meu && fx && ((meu.saiu || 0) !== (fx.saiu || 0) || (meu.qtd || 0) !== (fx.qtd || 0))).length;
+    return (
+      <div className="stack">
+        <div className="card">
+          <div className="row" style={{ gap: 12, flexWrap: 'wrap', alignItems: 'center' }}>
+            <button className="btn icon" onClick={() => setDiaC(addDias(diaC, -1))} aria-label="Dia anterior"><Icon n="left" /></button>
+            <input className="inp" type="date" value={diaC} onChange={(e) => e.target.value && setDiaC(e.target.value)} style={{ width: 170 }} aria-label="Dia" />
+            <button className="btn icon" onClick={() => setDiaC(addDias(diaC, 1))} aria-label="Próximo dia"><Icon n="right" /></button>
+            {diaC !== h && <button className="btn sm" onClick={() => setDiaC(h)}>Hoje</button>}
+          </div>
+          <p className="small" style={{ marginTop: 10 }}>Lance na coluna <b>Meu lançamento</b> o que você carregou e entregou em cada parceiro. Ao lado aparece o que a <b>Fenix lançou</b>, e a diferença. {bate > 0 && <b className="up">{bate} bate(m). </b>}{difere > 0 && <b className="warn">{difere} com diferença.</b>}</p>
+        </div>
+        <div className="card">
+          <div className="tbl-wrap"><table className="tbl grade"><thead><tr><th>Parceiro</th><th className="r">Meu: saiu</th><th className="r">Meu: entregues</th><th className="r">Fenix: saiu</th><th className="r">Fenix: entregues</th><th>Confronto</th></tr></thead><tbody>
+            {linhasP.map(({ p, meu, fx }) => (
+              <Fragment key={p.id}>
+                <tr>
+                  <td><b>{p.nome}</b></td>
+                  <td className="r">{p.tipos.length ? <span className="muted">{num(meu?.saiu || 0)}</span> : campo(meu?.saiu, (n) => salvarRelato(p, { saiu: n }), `Meu saiu: ${p.nome}`)}</td>
+                  <td className="r">{p.tipos.length ? <span className="muted">{num(meu?.qtd || 0)}</span> : campo(meu?.qtd, (n) => salvarRelato(p, { qtd: n }), `Meus entregues: ${p.nome}`)}</td>
+                  <td className="r">{fx?.saiu != null ? num(fx.saiu) : <span className="muted">—</span>}</td><td className="r">{fx?.qtd != null ? num(fx.qtd) : <span className="muted">—</span>}</td>
+                  <td>{veredito(meu?.saiu, meu?.qtd, fx?.saiu, fx?.qtd, !!meu, !!fx)}</td>
+                </tr>
+                {p.tipos.map((t) => { const m = meu?.modais?.[t.id], f = fx?.modais?.[t.id]; return (
+                  <tr key={t.id}><td className="small" style={{ paddingLeft: 22 }}>↳ {t.nome}</td>
+                    <td className="r">{campo(m?.saiu || null, (n) => salvarRelato(p, { saiu: n || 0 }, t.id), `Meu saiu (${t.nome}): ${p.nome}`)}</td>
+                    <td className="r">{campo(m?.qtd || null, (n) => salvarRelato(p, { qtd: n || 0 }, t.id), `Meus entregues (${t.nome}): ${p.nome}`)}</td>
+                    <td className="r small">{f ? num(f.saiu || 0) : ''}</td><td className="r small">{f ? num(f.qtd || 0) : ''}</td>
+                    <td>{(m || f) ? veredito(m?.saiu, m?.qtd, f?.saiu, f?.qtd, !!m, !!f) : null}</td></tr>
+                ); })}
+              </Fragment>
+            ))}
+          </tbody></table></div>
+          <p className="small muted" style={{ marginTop: 10 }}>Você pode ajustar seus números dos últimos 45 dias. Os da Fenix você só vê.</p>
+        </div>
+      </div>
+    );
+  };
 
   /* ---------- entregas do dia, por parceiro ---------- */
   const doDia = D.linhas.filter((l) => l.data === dia);
@@ -262,9 +332,9 @@ export default function PortalMotorista({ motoristaId }) {
       <div className="card">
         <h2 style={{ marginBottom: 4 }}>Olá, {nome}</h2>
         <p className="small muted" style={{ marginBottom: 10 }}>Aqui você vê só o que é seu: cargas, entregas, o que falta, suas notas fiscais{permitido ? ' e o seu acerto' : ''}.</p>
-        <Chips valor={aba} onChange={setAba} opcoes={[['hoje', 'Entregas'], ['extrato', 'Extrato das cargas'], ['notas', 'Notas fiscais', pendentes || undefined], ...(permitido ? [['acerto', 'Meu acerto']] : [])]} />
+        <Chips valor={aba} onChange={setAba} opcoes={[['hoje', 'Entregas'], ['confronto', 'Meu lançamento × Fenix'], ['extrato', 'Extrato das cargas'], ['notas', 'Notas fiscais', pendentes || undefined], ...(permitido ? [['acerto', 'Meu acerto']] : [])]} />
       </div>
-      {aba === 'hoje' ? hojeTab() : aba === 'extrato' ? extratoTab() : aba === 'acerto' && acQ ? acertoTab() : notasTab()}
+      {aba === 'hoje' ? hojeTab() : aba === 'confronto' ? confrontoTab() : aba === 'extrato' ? extratoTab() : aba === 'acerto' && acQ ? acertoTab() : notasTab()}
     </div>
   );
 }

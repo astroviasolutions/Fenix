@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { dataBR, hoje, notasMotorista, num, PERIODOS, periodo } from '../lib.js';
+import { confrontos, dataBR, hoje, notasMotorista, num, PERIODOS, periodo, temModalidades } from '../lib.js';
 import { consumirNav } from '../nav.js';
 import { marcarVisto } from '../lembretes.js';
 import { act, urlAnexo, useStore } from '../store.js';
@@ -27,7 +27,8 @@ export default function Motoristas({ ir }) {
   const [custom, setCustom] = useState({ ini: periodo('quinzena').ini, fim: h });
   const [sit, setSit] = useState('todas');
   const [busca, setBusca] = useState('');
-  useEffect(() => { marcarVisto(); }, []);   // abrir esta tela = ver as notas novas
+  const [sitConf, setSitConf] = useState('difere');
+  useEffect(() => { marcarVisto(); if (inicial.confronto) setTimeout(() => document.getElementById('confronto')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 300); }, []);   // abrir esta tela = ver as notas novas
   const q = per === 'custom' ? { ini: custom.ini <= custom.fim ? custom.ini : custom.fim, fim: custom.ini <= custom.fim ? custom.fim : custom.ini } : periodo(per);
   const nomeM = (id) => S.motoristas.find((m) => m.id === id)?.nome || '—', nomeE = (id) => S.empresas.find((e) => e.id === id)?.nome || '—';
   const entregues = (id) => (S.contagens || []).filter((c) => c.motoristaId === id && c.data >= q.ini && c.data <= q.fim).reduce((t, c) => t + (c.qtd || 0), 0);
@@ -38,6 +39,14 @@ export default function Motoristas({ ir }) {
     .filter((n) => n.data >= q.ini && n.data <= q.fim && (!mot || n.motoristaId === mot) && (sit === 'todas' || n.status === sit) && (!nb || `${n.numero} ${nomeM(n.motoristaId)} ${nomeE(n.empresaId)} ${n.obs || ''}`.toLowerCase().includes(nb)))
     .sort((a, b) => b.data.localeCompare(a.data) || (b.criadoEm || '').localeCompare(a.criadoEm || ''));
   const mostrados = resumos.filter((r) => !mot || r.m.id === mot);
+  const conf = confrontos(S, q.ini, q.fim, mot).filter((c) => (sitConf === 'todas' ? true : sitConf === 'difere' ? c.estado === 'difere' || c.estado === 'so_motorista' : c.estado === sitConf));
+  const nDif = confrontos(S, q.ini, q.fim, mot).filter((c) => c.estado === 'difere').length;
+  /* "Usar o do motorista": copia o que ele lançou para a Contagem (por tipo, quando o parceiro tem tipos de pagamento) */
+  const usar = (c) => {
+    const e = S.empresas.find((x) => x.id === c.empresaId), mo = c.motorista;
+    if (temModalidades(e)) { if (!mo.modais) return window.alert('O motorista lançou só o total e este parceiro tem tipos de pagamento. Lance por tipo na Contagem.'); for (const [tid, v] of Object.entries(mo.modais)) act.contarModal(c.data, c.motoristaId, c.empresaId, tid, { saiu: v.saiu || 0, qtd: v.qtd || 0 }); }
+    else act.contarCarga(c.data, c.motoristaId, c.empresaId, { saiu: mo.saiu, qtd: mo.qtd });
+  };
 
   return (
     <div className="stack">
@@ -57,6 +66,27 @@ export default function Motoristas({ ir }) {
           <span className="small muted">Motorista:</span>{' '}
           <Chips valor={mot} onChange={setMot} opcoes={[['', 'Todos'], ...S.motoristas.map((m) => [m.id, m.nome])]} />
         </div>
+      </div>
+
+      <div className="card" id="confronto">
+        <div className="row between" style={{ gap: 10, flexWrap: 'wrap', marginBottom: 10 }}>
+          <h2 style={{ margin: 0 }}>Confronto: o que o motorista lançou × o que você lançou {nDif > 0 && <span className="tag warn" style={{ marginLeft: 6 }}>{nDif}</span>}</h2>
+          <Chips valor={sitConf} onChange={setSitConf} opcoes={[['difere', 'Só diferenças'], ['todas', 'Todos'], ['bate', 'Que batem']]} />
+        </div>
+        {conf.length === 0 ? <p className={nDif ? 'muted' : 'up'}>{sitConf === 'difere' ? '✔ Nenhuma diferença neste período.' : 'Nada neste filtro.'}</p> : (
+          <div className="tbl-wrap"><table className="tbl"><thead><tr><th>Dia</th><th>Motorista</th><th>Parceiro</th><th className="r">Você: saiu</th><th className="r">Você: entregues</th><th className="r">Ele: saiu</th><th className="r">Ele: entregues</th><th>Situação</th><th /></tr></thead><tbody>
+            {conf.map((c) => (
+              <tr key={`${c.data}${c.motoristaId}${c.empresaId}`}>
+                <td>{dataBR(c.data).slice(0, 5)}</td><td><b>{nomeM(c.motoristaId)}</b></td><td>{nomeE(c.empresaId)}</td>
+                <td className="r">{c.fenix?.saiu != null ? num(c.fenix.saiu) : <span className="muted">—</span>}</td><td className="r">{c.fenix?.qtd != null ? num(c.fenix.qtd) : <span className="muted">—</span>}</td>
+                <td className="r">{c.motorista?.saiu != null ? num(c.motorista.saiu) : <span className="muted">—</span>}</td><td className="r">{c.motorista?.qtd != null ? num(c.motorista.qtd) : <span className="muted">—</span>}</td>
+                <td>{c.estado === 'bate' ? <span className="up">✔ bate</span> : c.estado === 'difere' ? <b className="warn">{[c.difS != null && c.difS !== 0 && `saiu ${c.difS > 0 ? '+' : ''}${c.difS}`, c.difQ != null && c.difQ !== 0 && `entregues ${c.difQ > 0 ? '+' : ''}${c.difQ}`].filter(Boolean).join(' · ')}</b> : c.estado === 'so_motorista' ? <b className="warn">você não lançou</b> : <span className="muted small">ele não lançou</span>}</td>
+                <td>{c.motorista && c.estado !== 'bate' && <button className="btn sm" onClick={() => usar(c)} title="Copia o número do motorista para a sua Contagem">Usar o dele</button>}</td>
+              </tr>
+            ))}
+          </tbody></table></div>
+        )}
+        <p className="small muted" style={{ marginTop: 10 }}>O motorista lança os números dele no login (aba “Meu lançamento × Fenix”) e vê os seus ao lado. Aqui você vê os dois lados e as diferenças.</p>
       </div>
 
       <div className="grid g2">

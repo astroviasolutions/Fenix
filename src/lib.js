@@ -427,3 +427,19 @@ export function notasMotorista(S, motoristaId, ini, fim) {
   const entregues = ns.filter((n) => n.status === 'entregue');
   return { lista: ns, n: ns.length, volumes: ns.reduce((t, x) => t + (x.volumes || 0), 0), volumesEntregues: entregues.reduce((t, x) => t + (x.volumes || 0), 0), pendentes: ns.filter((n) => n.status === 'pendente').length, comAnexo: ns.filter((n) => n.arquivo).length };
 }
+
+
+/* Confronto: o que a Fenix lançou (Contagem) × o que o motorista lançou no login dele, por dia, motorista e parceiro. */
+export function confrontos(S, ini, fim, motoristaId = '') {
+  const mapa = new Map();
+  const no = (d, m, e) => { const k = `${d}|${m}|${e}`; let x = mapa.get(k); if (!x) { x = { data: d, motoristaId: m, empresaId: e, fenix: null, motorista: null }; mapa.set(k, x); } return x; };
+  for (const c of S.contagens || []) if (c.data >= ini && c.data <= fim && (!motoristaId || c.motoristaId === motoristaId) && (c.saiu != null || c.qtd != null)) no(c.data, c.motoristaId, c.empresaId).fenix = { saiu: c.saiu ?? null, qtd: c.qtd ?? null, modais: c.modais || null };
+  for (const r of S.relatos || []) if (r.data >= ini && r.data <= fim && (!motoristaId || r.motoristaId === motoristaId)) no(r.data, r.motoristaId, r.empresaId).motorista = { saiu: r.saiu ?? null, qtd: r.qtd ?? null, modais: r.modais || null };
+  return [...mapa.values()].map((x) => {
+    /* só compara o que os dois lados lançaram: se a Fenix não lançou o "saiu", a diferença considera só as entregues */
+    const dif = (a, b) => (x.fenix && x.motorista && a != null && b != null ? a - b : null);
+    const difS = dif(x.motorista?.saiu, x.fenix?.saiu), difQ = dif(x.motorista?.qtd, x.fenix?.qtd);
+    const estado = !x.motorista ? 'so_fenix' : !x.fenix ? 'so_motorista' : ((difS == null || difS === 0) && (difQ == null || difQ === 0) ? 'bate' : 'difere');
+    return { ...x, difS, difQ, estado };
+  }).sort((a, b) => b.data.localeCompare(a.data));
+}

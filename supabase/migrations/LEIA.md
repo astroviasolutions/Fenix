@@ -10,3 +10,4 @@ Mudanças futuras: crie `NNN_descricao.sql` aqui e aplique no projeto; mantenha 
 - `013_anexo_nf.sql`: coluna `notas.arquivo`, bucket privado `notas` com regras por pasta e `motorista_nf_add` com anexo.
 - `014_corrige_politica_anexo.sql`: função `eh_motorista()` e regra de envio do anexo (corrige erro de RLS no upload).
 - `015_acerto_no_portal.sql`: `motoristas.mostrar_acerto` e `motorista_meu_acerto` (o motorista vê só o próprio acerto, se liberado); os dados básicos do motorista deixam de trazer o valor por pacote.
+- `016_relatos_motorista.sql`: tabela `relatos` e `motorista_relato_set` (o motorista lança os números dele para o confronto com a Contagem) e extrato com os relatos.

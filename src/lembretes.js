@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { comissoesAbertas, dataBR, painelEmpresas, quinzena, addDias } from './lib.js';
+import { comissoesAbertas, confrontos, dataBR, painelEmpresas, quinzena, addDias } from './lib.js';
 
 /* "Visto até": quando o dono olhou as notas fiscais pela última vez (neste navegador). Notas enviadas depois disso são "novas". */
 const K = 'fenix_nf_visto';
@@ -29,6 +29,8 @@ export function lembretes(S, h, visto) {
   const limiteBase = addDias(h, -DIAS_BASE_ABERTA);
   const abertasVelhas = pe.flatMap((c) => c.abertas).filter(({ c }) => c.data <= limiteBase);
   if (abertasVelhas.length) l.push({ id: 'base-velha', nivel: 'alto', titulo: `${abertasVelhas.reduce((t, x) => t + x.o.qtd, 0)} pacote(s) parado(s) na base há mais de ${DIAS_BASE_ABERTA} dias`, detalhe: 'sem reentrega nem devolução', aba: 'entregas', nav: { aba: 'base' }, rotulo: 'Tratar agora' });
+  const difs = confrontos(S, addDias(h, -7), h).filter((c) => c.estado === 'difere');
+  if (difs.length) l.push({ id: 'confronto', nivel: 'alto', titulo: `${difs.length} diferença(s) entre o que o motorista lançou e a Contagem (últimos 7 dias)`, detalhe: [...new Set(difs.map((c) => S.motoristas.find((m) => m.id === c.motoristaId)?.nome).filter(Boolean))].join(', '), aba: 'motoristas', nav: { confronto: true }, rotulo: 'Conferir' });
   const com = comissoesAbertas(S);
   if (com.length) l.push({ id: 'comissao', nivel: 'medio', titulo: `${com.length} acerto(s) de comissão para aprovar`, detalhe: '', aba: 'comissao', nav: null, rotulo: 'Abrir comissão' });
   return l;

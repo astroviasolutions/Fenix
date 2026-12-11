@@ -66,10 +66,22 @@ function CobrancaCliente({ e, d, q, porDia }) {
 }
 
 /* Um motorista dentro do card de uma empresa: quanto saiu, quanto entregou, botões de baixa e o que ficou em base. */
+/* O que o motorista lançou no login dele, ao lado do que a Fenix lançou (confronto). */
+function RelatoMot({ relato, saiu, entregues, onUsar }) {
+  if (!relato) return null;
+  const dS = relato.saiu != null && saiu != null ? relato.saiu - saiu : 0, dQ = relato.qtd != null && entregues != null ? relato.qtd - entregues : 0, bate = dS === 0 && dQ === 0;   // compara só o que os dois lançaram
+  return (
+    <div className="small" style={{ marginTop: 6 }}>
+      <span className="muted">Motorista lançou:</span> saiu <b>{num(relato.saiu || 0)}</b> · entregues <b>{num(relato.qtd || 0)}</b>{' '}
+      {bate ? <b className="up">✔ bate</b> : <><b className="warn">≠ diferença (saiu {dS > 0 ? '+' : ''}{dS}, entregues {dQ > 0 ? '+' : ''}{dQ})</b> {onUsar && <button className="btn sm" onClick={onUsar}>Usar o dele</button>}</>}
+    </div>
+  );
+}
+
 function LinhaMot(props) { return temModalidades(props.e) ? <LinhaModal {...props} /> : <LinhaSimples {...props} />; }
 
 /* Parceiro com cobrança por tipo: "Fulano está com 40 da TX Log, tipo NF". Saiu e entregues são lançados por tipo; os totais somam sozinhos. */
-function LinhaModal({ m, e, x, r, d }) {
+function LinhaModal({ m, e, x, r, d, relato }) {
   const mods = e.modalidades || [], modais = x?.modais || {};
   const totSaiu = mods.reduce((t, k) => t + (modais[k.id]?.saiu || 0), 0), totEnt = mods.reduce((t, k) => t + (modais[k.id]?.qtd || 0), 0);
   const falta = Math.max(0, totSaiu - totEnt);
@@ -97,6 +109,7 @@ function LinhaModal({ m, e, x, r, d }) {
           </div>
         );
       })}
+      <RelatoMot relato={relato} saiu={totSaiu} entregues={totEnt} onUsar={relato?.modais ? () => { for (const [tid, v] of Object.entries(relato.modais)) act.contarModal(d, m.id, e.id, tid, { saiu: v.saiu || 0, qtd: v.qtd || 0 }); } : null} />
       {falta > 0 && (
         <details style={{ marginTop: 8 }}>
           <summary className="small" style={{ cursor: 'pointer' }}>O que ficou em base: registrar motivo{sem > 0 ? <> · <span className="warn">faltam {num(sem)}</span></> : <> · <span className="up">todos registrados</span></>}</summary>
@@ -107,7 +120,7 @@ function LinhaModal({ m, e, x, r, d }) {
   );
 }
 
-function LinhaSimples({ m, e, x, r, d }) {
+function LinhaSimples({ m, e, x, r, d, relato }) {
   const saiu = x?.saiu ?? null, entregues = x?.manual ?? 0;
   const falta = saiu != null ? Math.max(0, saiu - entregues) : 0;
   const excesso = saiu != null && entregues > saiu ? entregues - saiu : 0;
@@ -133,6 +146,7 @@ function LinhaSimples({ m, e, x, r, d }) {
           {saiu == null ? <span className="muted">sem carga lançada</span> : excesso ? <b className="down" title="Entregou mais do que saiu: confira o número">ERRO: {num(excesso)} a mais do que saiu</b> : falta > 0 ? <b className="warn">{num(falta)} ainda com ele</b> : <span className="up">✔ tudo entregue</span>}
         </span>
       </div>
+      <RelatoMot relato={relato} saiu={saiu} entregues={entregues} onUsar={() => salvar({ saiu: relato.saiu, qtd: relato.qtd })} />
       {saiu ? <div style={{ height: 6, borderRadius: 6, background: 'var(--line)', overflow: 'hidden', marginTop: 8 }} role="progressbar" aria-valuenow={p} aria-valuemin={0} aria-valuemax={100} aria-label={`${m.nome}, ${e.nome}: ${p}% entregue`}><div style={{ width: `${p}%`, height: '100%', background: p >= 100 ? 'var(--up, #2e9e5b)' : 'var(--ac)' }} /></div> : null}
       {falta > 0 && (
         <details style={{ marginTop: 8 }}>
@@ -311,7 +325,7 @@ export default function Contagem({ ir }) {
                 {porDia ? (
                   <>
                     {rows.length === 0 && <p className="muted small" style={{ padding: '10px 0' }}>Ninguém com pacote deste cliente neste dia.</p>}
-                    {rows.map(({ m, x }) => <LinhaMot key={m.id} m={m} e={e} x={x} r={rIdx++} d={d} />)}
+                    {rows.map(({ m, x }) => <LinhaMot key={m.id} m={m} e={e} x={x} r={rIdx++} d={d} relato={(S.relatos || []).find((rt) => rt.data === d && rt.motoristaId === m.id && rt.empresaId === e.id)} />)}
                     {!fMot && livres.length > 0 && (
                       <details style={{ borderTop: '1px solid var(--line)', paddingTop: 10 }}>
                         <summary className="small" style={{ cursor: 'pointer' }}><Icon n="plus" size={12} /> Distribuir para outro motorista</summary>

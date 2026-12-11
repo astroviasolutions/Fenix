@@ -14,7 +14,7 @@ const nuvem = temServidor;
 
 export const vazio = () => ({
   v: 1, demo: false,
-  empresas: [], motoristas: [], romaneios: [], paradas: [], lancamentos: [], acertos: [], veiculos: [], custos_veiculo: [], cobrancas: [], notas: [], portal: null,
+  empresas: [], motoristas: [], romaneios: [], paradas: [], lancamentos: [], acertos: [], veiculos: [], custos_veiculo: [], cobrancas: [], notas: [], relatos: [], portal: null,
   entradas: [],       // pacotes que chegaram de cada empresa: { data, empresaId, qtd, obs }
   contagens: [],      // lançamento manual: { data, motoristaId, empresaId, qtd }
   conferencias: [],   // conferência com o parceiro: { ini, empresaId, informado, ajuste }
@@ -196,6 +196,27 @@ export const act = {
     const novo = { id: ex?.id || uid(), data, empresaId, modalidade, nfs: (ex?.nfs || 0) + n(add.nfs), qtd: (ex?.qtd || 0) + n(add.qtd), base: (ex?.base || 0) + n(add.base), obs: ex?.obs || '' };
     return { ...s, cobrancas: [...s.cobrancas.filter((c) => c !== ex), novo] };
   }),
+  /* Confronto: o motorista lança os números dele (saiu / entregues, por parceiro e por tipo). Na nuvem vai pela função segura. */
+  relatoSet: async ({ data, empresaId, saiu = null, qtd = null, modais = null, motoristaId }) => {
+    const limpo = modais && Object.keys(modais).length ? modais : null;
+    if (papel === 'motorista') {
+      const antes = state;
+      setRemoto((s) => {
+        const rs = (s.portal?.relatos || []).filter((r) => !(r.data === data && r.empresa_id === empresaId));
+        const vazio = !(saiu || qtd) && !limpo;
+        return { ...s, portal: { ...s.portal, relatos: vazio ? rs : [...rs, { data, empresa_id: empresaId, saiu, qtd, modais: limpo }] } };
+      });
+      try { const c = await sb(); falha((await c.rpc('motorista_relato_set', { p_data: data, p_empresa: empresaId, p_saiu: saiu, p_qtd: qtd, p_modais: limpo })).error); setSync({ erro: '' }); }
+      catch (e) { setRemoto(() => antes); setSync({ erro: e.message || 'Não foi possível salvar o seu lançamento.' }); }
+      return;
+    }
+    const mid = motoristaId || getState().motoristas[0]?.id;
+    setState((s) => {
+      const ex = s.relatos.find((r) => r.data === data && r.motoristaId === mid && r.empresaId === empresaId);
+      const resto = s.relatos.filter((r) => r !== ex), vazio = !(saiu || qtd) && !limpo;
+      return { ...s, relatos: vazio ? resto : [...resto, { id: ex?.id || uid(), data, motoristaId: mid, empresaId, saiu, qtd, modais: limpo }] };
+    });
+  },
   /* NF do motorista: na nuvem (login de motorista) vai pela função segura; na demonstração/dono grava direto */
   nfAdd: async ({ empresaId, numero, volumes = 1, obs = '', data, motoristaId, arquivo = null }) => {
     const dia = data || new Date().toISOString().slice(0, 10);
@@ -306,6 +327,7 @@ const RENOMEAR = { lancId: 'lancamento_id' };
 const TAB = {
   empresas: ['id', 'nome', 'tarifa', 'prazoDias', 'modalidades'],
   cobrancas: ['id', 'data', 'empresaId', 'modalidade', 'nfs', 'qtd', 'base', 'obs'],
+  relatos: ['id', 'data', 'motoristaId', 'empresaId', 'saiu', 'qtd', 'modais'],
   notas: ['id', 'data', 'motoristaId', 'empresaId', 'numero', 'volumes', 'status', 'obs', 'entregueEm', 'arquivo', 'criadoEm'],
   entradas: ['id', 'data', 'empresaId', 'qtd', 'obs'],
   motoristas: ['id', 'nome', 'tipo', 'valor', 'ativo', 'porParceiro', 'mostrarAcerto'],       // userId só pela Edge Function
@@ -441,7 +463,7 @@ async function carregarPortal(c) {
   /* o acerto (valor a receber) só vem se o dono liberou para este motorista */
   let acerto = null;
   try { const r = await c.rpc('motorista_meu_acerto', { p_ini: iso(new Date(hoje0.getTime() - 40 * 864e5)), p_fim: iso(fim) }); if (!r.error && r.data?.mostrar) acerto = r.data; } catch { /* sem acerto */ }
-  return { linhas: data.linhas || [], parceiros: data.parceiros || [], notas: data.notas || [], acerto };
+  return { linhas: data.linhas || [], relatos: data.relatos || [], parceiros: data.parceiros || [], notas: data.notas || [], acerto };
 }
 export async function recarregarPortal() { if (!nuvem || papel !== 'motorista') return; const c = await sb(); const portal = await carregarPortal(c); setRemoto((s) => ({ ...s, portal })); }
 
