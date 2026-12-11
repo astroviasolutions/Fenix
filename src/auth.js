@@ -21,8 +21,9 @@ export async function sb() {
 
 /* papel do usuário logado; motorista também traz o id do cadastro dele (pela função, sem ler tabelas) */
 async function montarSessao(c, user) {
-  const { data: perfil, error } = await c.from('perfis').select('papel').eq('id', user.id).maybeSingle();
+  const { data: perfil, error } = await c.from('perfis').select('papel,nome,permissoes,ativo').eq('id', user.id).maybeSingle();
   if (error || !perfil) return null;
+  if (perfil.papel === 'equipe') return perfil.ativo === false ? null : { papel: 'equipe', email: user.email, nome: perfil.nome, permissoes: perfil.permissoes || {} };
   if (perfil.papel !== 'motorista') return { papel: perfil.papel, email: user.email };
   const { data } = await c.rpc('motorista_meus_dados');
   if (!data || data.erro) return null;       // login sem motorista vinculado: sem acesso
@@ -54,6 +55,25 @@ export async function loginMotorista(acao, dados) {
   const { data, error } = await c.functions.invoke('motorista-login', { body: { acao, ...dados } });
   if (error) { let m = error.message; try { m = (await error.context.json()).erro || m; } catch { /* sem corpo */ } throw new Error(m); }
   return data;
+}
+
+/* Equipe (assistente, analista, operacional...): criar/trocar senha/remover só pela Edge Function; lista e permissões pelo próprio dono. */
+export async function usuariosEquipe(acao, dados) {
+  const c = await sb();
+  const { data, error } = await c.functions.invoke('usuarios', { body: { acao, ...dados } });
+  if (error) { let m = error.message; try { m = (await error.context.json()).erro || m; } catch { /* sem corpo */ } throw new Error(m); }
+  return data;
+}
+export async function equipeListar() {
+  const c = await sb();
+  const { data, error } = await c.from('perfis').select('id,nome,email,funcao,permissoes,ativo').eq('papel', 'equipe').order('nome');
+  if (error) throw new Error(error.message);
+  return data || [];
+}
+export async function equipeAtualizar(id, patch) {
+  const c = await sb();
+  const { error } = await c.from('perfis').update(patch).eq('id', id);
+  if (error) throw new Error(error.message);
 }
 
 export async function sair() {

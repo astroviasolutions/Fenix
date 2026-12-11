@@ -312,11 +312,12 @@ export const act = {
 };
 
 /* ===================== driver de nuvem ===================== */
-let papel = null;            // 'dono' | 'motorista' | null
+let papel = null;            // 'dono' | 'equipe' | 'motorista' | null
+export const papelAtual = () => papel;
 let canal = null, timer = 0;
 /* o dono recebe as NFs novas dos motoristas sem precisar recarregar: confere a cada 45 s */
 export async function atualizarNotas() {
-  if (!nuvem || papel !== 'dono') return;
+  if (!nuvem || (papel !== 'dono' && papel !== 'equipe')) return;
   const c = await sb(); const linhas = (await lerTudo(c, 'notas')).map((r) => deLinha('notas', r));
   setRemoto((s) => (JSON.stringify(s.notas) === JSON.stringify(linhas) ? s : { ...s, notas: linhas }));
 }
@@ -393,7 +394,7 @@ const lotes = (a, n = 400) => Array.from({ length: Math.ceil(a.length / n) }, (_
 const falha = (e) => { if (e) throw new Error(e.message); };
 
 function sincronizar(antes, depois) {
-  if (papel !== 'dono') return;
+  if (papel !== 'dono' && papel !== 'equipe') return;
   const apagar = [], gravar = [];
   for (const col of ORDEM) {
     if (antes[col] === depois[col]) continue;
@@ -509,7 +510,7 @@ export async function iniciarNuvem(p) {
   const minha = ++geracao;
   papel = p;
   const c = await sb();
-  if (p === 'dono') {
+  if (p === 'dono' || p === 'equipe') {
     try { await carregarTudo(); } catch (e) { console.error('[fenix] falha ao carregar os dados', e); throw e; }
     if (minha !== geracao) return;   // um início mais novo assumiu: não cria canal duplicado
     /* nome único: o Supabase reaproveita o canal de mesmo nome, e adicionar ouvinte depois de subscribe() dá erro */

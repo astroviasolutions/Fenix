@@ -42,6 +42,8 @@ const NAV = [
   ['rastreador', 'Rastreador', 'Veículos e integração com rastreamento', 'pin', Rastreador],
 ];
 const OPCIONAIS = new Set(['romaneio', 'paradas', 'motorista', 'rastreador']);   // só aparecem com o módulo de cargas ligado em Ajustes
+/* aba do menu → módulo de permissão (as abas do módulo de cargas e o rastreador seguem a permissão de Entregas e Veículos) */
+const MODULO_DE = { romaneio: 'entregas', paradas: 'entregas', motorista: 'motoristas', rastreador: 'veiculos' };
 const K_SESSAO = 'fenix_sessao';
 const K_ABA = 'fenix_aba';
 const K_MENU = 'fenix_menu';
@@ -139,7 +141,9 @@ export default function App() {
   const usaCargas = !!S.ajustes.usaCargas;
   const lem = lembretes(S, hoje(), visto);
   const contagem = { painel: lem.length, entregas: lem.filter((x) => x.aba === 'entregas').length, motoristas: lem.filter((x) => x.aba === 'motoristas').length, comissao: lem.filter((x) => x.aba === 'comissao').length };
-  const menu = NAV.filter((n) => usaCargas || !OPCIONAIS.has(n[0]));
+  const perm = sessao.papel === 'equipe' ? sessao.permissoes || {} : null;   // equipe: só o que o dono liberou
+  const menu = NAV.filter((n) => (usaCargas || !OPCIONAIS.has(n[0])) && (!perm || perm[MODULO_DE[n[0]] || n[0]] === 'sim'));
+  if (!menu.length) return <div className="empty" role="alert">Seu acesso ainda não tem nenhum módulo liberado. Fale com o administrador.<br /><button className="btn" onClick={saiu}>Sair</button></div>;
   const [, titulo, sub, , Tela] = menu.find((n) => n[0] === aba) || menu[0];
   return (
     <>

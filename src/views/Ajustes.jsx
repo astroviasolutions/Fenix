@@ -1,10 +1,11 @@
 import { useState } from 'react';
 import { brl, uid, vinculos } from '../lib.js';
-import { act, aguardarGravacao, getState, marcarLogin, useStore } from '../store.js';
+import { act, aguardarGravacao, getState, marcarLogin, papelAtual, useStore } from '../store.js';
 import { loginMotorista, temServidor } from '../auth.js';
 import { Icon, Money, OcultarBtn } from '../ui.jsx';
 import ConfirmarExclusao from './ConfirmarExclusao.jsx';
 import Modalidades from './Modalidades.jsx';
+import Equipe from './Equipe.jsx';
 
 /* grava só ao sair do campo (evita regravar a cada tecla) */
 const Texto = ({ valor, onSave, ...r }) => <input className="inp" defaultValue={valor} key={valor} onBlur={(e) => e.target.value.trim() && e.target.value !== valor && onSave(e.target.value.trim())} {...r} />;
@@ -65,6 +66,7 @@ export default function Ajustes() {
 
   return (
     <div className="stack">
+      {(!temServidor || papelAtual() === 'dono') && <Equipe />}
       <div className="card">
         <div className="row between" style={{ gap: 8 }}><h2>Motoristas</h2><OcultarBtn id="aj:mot" rotulo="lista" /></div>
         <p className="sub">Quanto cada um recebe. Fixos têm salário mensal (a quinzena paga metade). Os demais recebem por pacote entregue; deixe em branco para usar o valor padrão.</p>
